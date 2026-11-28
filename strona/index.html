@@ -234,14 +234,16 @@
       <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="udostepnij-csv" hidden><span class="t">Wyślij tabelę</span></button>
     </div>
     <p class="drugi" id="eksport-info" aria-live="polite"></p>
-    <h2>Zgadywanie</h2>
+    <h2>Pomyłki</h2>
     <p class="drugi" id="zgadywanie-info"></p>
     <div class="wiersz-pola przyciski-blisko">
-      <label class="tylko-czytnik" for="u-zgadywanie">Połowa punktów za zgadywanie</label>
-      <select class="pole pole-krotkie" id="u-zgadywanie">
-        <option value="tak">Za zgadywanie: połowa punktów</option>
-        <option value="nie">Za zgadywanie: bez zmian</option>
+      <label class="tylko-czytnik" for="u-kara">Punkt mniej za pomyłkę</label>
+      <select class="pole pole-krotkie" id="u-kara">
+        <option value="tak">Punkt mniej za pomyłkę</option>
+        <option value="nie">Pomyłki bez kary</option>
       </select>
+      <label class="pole-etykieta etykieta-w-rzedzie" for="u-bez-kary">Bez kary</label>
+      <input class="pole pole-liczba" id="u-bez-kary" type="number" min="0" max="10" inputmode="numeric">
     </div>
     <h2>Na papierze</h2>
     <p class="drugi">A4: najpierw „Zakryj, napisz, sprawdź” z działaniami, które teraz ćwiczy, potem te same bez podglądu.</p>

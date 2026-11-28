@@ -706,9 +706,14 @@
     const dzien = kluczDnia(teraz);
     const dzis = sloik.historia.filter(h => h.powod === 'sesja' && kluczDnia(h.ts) === dzien).length;
     if (dzis >= ust.sesjiDziennie) return { punkty: 0, powod: 'limit' };
-    // Od trzeciego zgadywania w sesji połowa punktów (28.11.2026, Jacek przez „Matma Mai”). Zebranych punktów nigdy nie odejmujemy.
-    if (ust.polowaZaZgadywanie !== false && (s.zgadywania || 0) >= 3) return { punkty: Math.max(1, Math.floor(ust.punktyZaSesje / 2)), powod: 'sesja', polowa: true };
-    return { punkty: ust.punktyZaSesje, powod: 'sesja' };
+    // Punkt mniej za pomyłkę (28.11.2026, Jacek: „co ty się tak boisz zabrać 1 czy 2 punkty symbolicznie”): od pomyłki nr
+    // pomylekBezKary + 1 każda zła pierwsza odpowiedź zabiera 1 punkt z tej sesji, ale sesja daje najmniej 5. „Nie wiem” nic
+    // nie kosztuje. Słupek bez kary (pomyłka w kroku to nauka). Zebranych punktów nigdy nie odejmujemy.
+    const pomylek = s.odpowiedzi.filter(o => !o.ok && !o.nieWiem).length;
+    const bez = Number.isFinite(ust.pomylekBezKary) ? ust.pomylekBezKary : 2;
+    if (ust.punktZaPomylke === false || !s.rodzaj || s.rodzaj === 'slupek' || pomylek <= bez) return { punkty: ust.punktyZaSesje, powod: 'sesja', kara: 0, pomylek };
+    const punkty = Math.max(Math.min(5, ust.punktyZaSesje), ust.punktyZaSesje - (pomylek - bez));
+    return { punkty, powod: 'sesja', kara: ust.punktyZaSesje - punkty, pomylek };
   }
 
   /** Premie za postęp, a nie za bezbłędność (28.11.2026, Jacek przez „Matma Mai”): premiaPewne za każde kolejne 5 działań

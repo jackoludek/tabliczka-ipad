@@ -224,8 +224,8 @@
   let podp = null;      // { b, lista, poziom, krok, zapisane, w }: zapisane = pierwsza odpowiedź już jest w nauce, w = jej wynik z S.odpowiedz
   let czekaPodp = null; // 8 s bez ruchu: następna podpowiedź
   // Zgadywanie (28.11.2026, Jacek: „żeby jednak się koncentrowała, a nie tylko mieliła, aż trafi”): zła odpowiedź szybsza niż próg
-  // z jej własnych czasów (S.progZgadywania). Po drugim w sesji spokojne zdanie na karcie, od trzeciego sesja daje połowę punktów.
-  // „Nie wiem” i wolne pomyłki nic nie kosztują. startProby: od pokazania pytania albo kolejnej podpowiedzi.
+  // z jej własnych czasów (S.progZgadywania). Po drugim w sesji spokojne zdanie na karcie. Punkty zabierają same pomyłki
+  // (S.punktyZaSesje), a „Nie wiem” nic nie kosztuje. startProby: od pokazania pytania albo kolejnej podpowiedzi.
   const UWAGA_ZGADYWANIE = 'Pomyśl chwilę, zanim wpiszesz. Możesz też stuknąć Nie wiem.';
   let startProby = 0, ostrzez = false, progZgad = 1500;
   function odswiezProg() { B.odpowiedzi().then(l => { progZgad = S.progZgadywania(l).ms; }).catch(() => { /* zostaje poprzedni */ }); }
@@ -431,7 +431,7 @@
     for (const t of kartka) { const li = document.createElement('li'); li.textContent = t; lista.appendChild(li); }
     $('koniec-kartka').hidden = !kartka.length;
     $('koniec-punkty').textContent = pkt.punkty > 0
-      ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.${pkt.polowa ? ' Tym razem połowa, bo kilka odpowiedzi poszło na szybko, bez myślenia.' : ''}`
+      ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.${pkt.kara ? ` ${pkt.kara === 1 ? 'Jedna pomyłka kosztowała punkt.' : `${pkt.kara} ${pkt.kara % 10 >= 2 && pkt.kara % 10 <= 4 && (pkt.kara % 100 < 12 || pkt.kara % 100 > 14) ? 'pomyłki kosztowały' : 'pomyłek kosztowało'} po punkcie.`}` : ''}`
       : pkt.powod === 'limit' ? 'Punkty na dziś już są w słoiku. To ćwiczenie i tak się liczy.'
         : 'Sesja była krótka, więc tym razem bez punktów.';
     pokaz('koniec');
@@ -802,7 +802,7 @@
     wynik: { tytul: 'Wynik', wartosc: o => (o.ok ? 'dobrze' : `inna, ${o.poprawna}`) },
     czas: { tytul: 'Czas', wartosc: o => czas(o.ms) },
   };
-  let ostatnieOdpowiedzi = [];
+  let ostatnieOdpowiedzi = [], ostatnieWszystkie = [];
 
   function naglowekTabeli() {
     const tr = $('tabela-naglowek');
@@ -856,7 +856,7 @@
     naglowekTabeli();
     pokaz('rodzice');
     const wszystkie = await B.odpowiedzi();
-    panelZgadywania(S.progZgadywania(wszystkie));
+    ostatnieWszystkie = wszystkie; panelZgadywania(S.progZgadywania(wszystkie));
     ostatnieOdpowiedzi = wszystkie.slice(-30).reverse(); // mniej więcej jeden dzień; wszystkie są w tabeli dla Excela
     wierszeTabeli();
   }
@@ -1017,11 +1017,11 @@
     }
     window.print();
   }  function panelZgadywania(p) {
-    const s = (p.ms / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-    $('zgadywanie-info').textContent = p.zDanych
-      ? `Zgadywanie to zła odpowiedź szybsza niż ${s} s, czyli niż 10% najszybszych z ${p.dobrych} dobrych odpowiedzi. Od trzeciego w sesji połowa punktów. „Nie wiem” i wolne pomyłki nic nie kosztują.`
-      : `Zgadywanie to zła odpowiedź szybsza niż ${s} s. Od 20 dobrych odpowiedzi próg liczy się z jej czasów (teraz ${p.dobrych}). Od trzeciego w sesji połowa punktów.`;
-    $('u-zgadywanie').value = stan.ustawienia.polowaZaZgadywanie === false ? 'nie' : 'tak';
+    const u = stan.ustawienia, s = (p.ms / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    const bez = Number.isFinite(u.pomylekBezKary) ? u.pomylekBezKary : 2;
+    $('zgadywanie-info').textContent = (u.punktZaPomylke === false ? 'Pomyłki nic nie kosztują. ' : `Od pomyłki nr ${bez + 1} w sesji każda kosztuje punkt, ale sesja daje najmniej 5. „Nie wiem” nic nie kosztuje. `)
+      + `Po drugim zgadywaniu, czyli złej odpowiedzi szybszej niż ${s} s, karta prosi, żeby pomyśleć chwilę${p.zDanych ? ` (to 10% najszybszych z ${p.dobrych} dobrych odpowiedzi).` : ` (od 20 dobrych odpowiedzi próg liczy się z jej czasów, teraz ${p.dobrych}).`}`;
+    $('u-kara').value = u.punktZaPomylke === false ? 'nie' : 'tak'; $('u-bez-kary').value = String(bez); $('u-bez-kary').disabled = u.punktZaPomylke === false;
   }
   function panelKartki() {
     const k = (stan.kartki || []).slice(-1)[0];
@@ -1108,11 +1108,14 @@
     });
     $('koniec-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     $('kartka-drukuj').addEventListener('click', drukujKartke);
-    $('u-zgadywanie').addEventListener('change', ev => {
-      const przed = { polowaZaZgadywanie: stan.ustawienia.polowaZaZgadywanie !== false };
-      stan.ustawienia.polowaZaZgadywanie = ev.target.value === 'tak'; zapisz();
-      zmianaUstawien('zmiana punktów za zgadywanie', przed, { polowaZaZgadywanie: stan.ustawienia.polowaZaZgadywanie });
-    });
+    const zmianaKary = () => {
+      const u = stan.ustawienia, przed = { punktZaPomylke: u.punktZaPomylke !== false, pomylekBezKary: Number.isFinite(u.pomylekBezKary) ? u.pomylekBezKary : 2 };
+      const n = Math.round(Number($('u-bez-kary').value));
+      u.punktZaPomylke = $('u-kara').value === 'tak'; u.pomylekBezKary = Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : przed.pomylekBezKary; zapisz();
+      panelZgadywania(S.progZgadywania(ostatnieWszystkie));
+      zmianaUstawien('zmiana kary za pomyłki', przed, { punktZaPomylke: u.punktZaPomylke, pomylekBezKary: u.pomylekBezKary });
+    };
+    $('u-kara').addEventListener('change', zmianaKary); $('u-bez-kary').addEventListener('change', zmianaKary);
     $('kartka-dobrze').addEventListener('change', ev => {
       const k = (stan.kartki || []).slice(-1)[0]; if (!k) return;
       const n = Math.round(Number(ev.target.value)), przed = k.dobrze;
