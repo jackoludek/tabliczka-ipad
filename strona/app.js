@@ -564,9 +564,29 @@
     setTimeout(() => $('pin-pole').focus(), 50);
   }
 
+  // Ćwiczenie przy dorosłym (Jacek, 28.11.2026, przez „Matma Mai”): na urządzeniach Mai ćwiczenie otwiera PIN rodzica,
+  // na 30 minut albo do zamknięcia aplikacji, bo czas trzymamy tylko w pamięci. Ustawienie urządzenia, nie dziecka.
+  const OTWARTE_MS = 30 * 60000;
+  let otwarteDo = 0, poPinie = null;
+  function przyDoroslym(start) {
+    const u = stan.ustawienia;
+    if (!u.przyDoroslym || !u.pin || Date.now() < otwarteDo) { start(); return; }
+    pinTryb = 'cwiczenie'; poPinie = start;
+    $('pin-tytul').textContent = 'Ćwiczymy razem';
+    $('pin-opis').textContent = 'Tabliczkę robimy z głowy, przy mamie albo tacie. Poproś ich o PIN.';
+    $('pin-pole').value = ''; $('pin-blad').textContent = '';
+    pokaz('pin');
+    setTimeout(() => $('pin-pole').focus(), 50);
+  }
   function pinOk(ev) {
     ev.preventDefault();
     const v = $('pin-pole').value.trim();
+    if (pinTryb === 'cwiczenie') {
+      if (v !== stan.ustawienia.pin) { powiedz('pin-blad', 'To nie ten PIN. Poproś mamę albo tatę.', true); $('pin-pole').value = ''; return; }
+      otwarteDo = Date.now() + OTWARTE_MS;
+      const start = poPinie; poPinie = null; if (start) start();
+      return;
+    }
     if (!/^[0-9]{4,8}$/.test(v)) { powiedz('pin-blad', 'Wpisz od 4 do 8 cyfr.', true); return; }
     if (pinTryb === 'ustaw') { stan.ustawienia.pin = v; zapisz(); }
     else if (v !== stan.ustawienia.pin) { powiedz('pin-blad', 'To nie ten PIN. Wpisz go jeszcze raz.', true); $('pin-pole').value = ''; return; }
@@ -657,6 +677,7 @@
   function panelModulow() {
     const u = stan.ustawienia, m = S.odblokowane(stan.dzialania, u);
     $('modul-reszta').value = u.moduly.reszta; $('modul-slupek').value = u.moduly.slupek; $('modul-klasowka').value = u.moduly.klasowka;
+    $('u-dorosly').value = u.przyDoroslym && u.pin ? 'tak' : 'nie'; $('u-dorosly').disabled = !u.pin; $('dorosly-info').hidden = !!u.pin;
     $('modul-reszta-info').textContent = OPIS_MODULU(u.moduly.reszta, m.auto.reszta, m.pewneDzielenia, 48, 64, 'dzieleń z tabliczki');
     $('modul-slupek-info').textContent = OPIS_MODULU(u.moduly.slupek, m.auto.slupek, m.pewneReszty, 36, 72, 'działań z resztą');
     $('u-zadan').value = u.zadanSlupka;
@@ -884,10 +905,10 @@
   // --- Zdarzenia -----------------------------------------------------------------------------------
 
   function podepnij() {
-    $('przycisk-cwicz').addEventListener('click', () => zacznijSesje('tabliczka'));
-    $('przycisk-reszta').addEventListener('click', () => zacznijSesje('reszta'));
-    $('przycisk-klasowka').addEventListener('click', () => zacznijSesje('klasowka'));
-    $('przycisk-slupek').addEventListener('click', zacznijSlupek);
+    $('przycisk-cwicz').addEventListener('click', () => przyDoroslym(() => zacznijSesje('tabliczka')));
+    $('przycisk-reszta').addEventListener('click', () => przyDoroslym(() => zacznijSesje('reszta')));
+    $('przycisk-klasowka').addEventListener('click', () => przyDoroslym(() => zacznijSesje('klasowka')));
+    $('przycisk-slupek').addEventListener('click', () => przyDoroslym(zacznijSlupek));
     $('przycisk-sloik').addEventListener('click', pokazSloik);
     $('przycisk-rodzice').addEventListener('click', pokazPin);
     $('klawiatura').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawisz(b.dataset.k); });
@@ -931,7 +952,12 @@
     $('koniec-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     // Jacek, 28.11.2026: „5 to minimum, ona chętnie i więcej, do 10, a nawet 15”. Każde 5 minut to osobna sesja
     // z własnym łatwym początkiem i końcem; do limitu dziennego każda daje punkty, potem idą bez punktów.
-    $('koniec-dalej').addEventListener('click', () => { if (ostatniRodzaj === 'slupek') zacznijSlupek(); else zacznijSesje(ostatniRodzaj); });
+    $('koniec-dalej').addEventListener('click', () => przyDoroslym(() => { if (ostatniRodzaj === 'slupek') zacznijSlupek(); else zacznijSesje(ostatniRodzaj); }));
+    $('u-dorosly').addEventListener('change', ev => {
+      const przed = { przyDoroslym: !!stan.ustawienia.przyDoroslym };
+      stan.ustawienia.przyDoroslym = ev.target.value === 'tak' && !!stan.ustawienia.pin; zapisz(); panelModulow();
+      zmianaUstawien('zmiana ćwiczenia przy dorosłym', przed, { przyDoroslym: stan.ustawienia.przyDoroslym });
+    });
     $('sloik-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     $('pin-formularz').addEventListener('submit', pinOk);
     $('pin-wroc').addEventListener('click', () => pokaz('start'));

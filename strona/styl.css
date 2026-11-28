@@ -250,7 +250,10 @@ select.pole { appearance: none; -webkit-appearance: none; background-image: line
 .etykieta-w-rzedzie { margin: 0; flex: 0 0 auto; }
 .wiersz-pola .pole-liczba { flex: 0 0 96px; }
 .wiersz-pola .pole-krotkie { flex: 0 1 auto; width: auto; }
+/* Ustawienia mieszczą się na Redmi (407 × 830) bez przewijania: odstępy 16 px między częściami, 8 px w części. */
 .od-nowa { margin-top: 16px; }
+.ekran-dziecka { margin-top: 16px; }
+.ekran-dziecka ~ .przyciski-blisko { margin-top: 8px; }
 .formularz > .wiersz-pola { margin-top: 16px; }
 /* Pole pod swoją etykietą stoi 8 px niżej, jak każde inne pole (w grupie ciaśniej). */
 .formularz > .pole-etykieta + .wiersz-pola { margin-top: 0; }
