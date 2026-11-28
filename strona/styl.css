@@ -300,8 +300,8 @@ h1, h2 { text-wrap: balance; }
 .siatka { border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
 .siatka th { font-size: var(--t-drugi); color: var(--drugi); font-weight: 600; padding: 0 4px; white-space: nowrap; }
 .siatka td {
-  /* Kratka rośnie z oknem: na Redmi (830 px) 38 px, na iPadzie i w oknie Windows 44 px. */
-  width: 64px; height: clamp(36px, 4.6vh, 44px); text-align: center; border-radius: 8px; background: var(--pole);
+  /* Kratka rośnie z oknem: na Redmi (830 px) 35 px, żeby nad siatką zmieściło się zdanie „Teraz ćwiczy”, na iPadzie i w oknie Windows 44 px. */
+  width: 64px; height: clamp(34px, 4.2vh, 44px); text-align: center; border-radius: 8px; background: var(--pole);
   font-size: var(--t-drugi); font-weight: 600; line-height: 1.15; color: var(--tekst);
 }
 .siatka td small { display: block; font-size: var(--t-dane); font-weight: 400; }
@@ -341,6 +341,25 @@ h1, h2 { text-wrap: balance; }
 @media (max-height: 700px) {
   .ekran-sesja { gap: 8px; }
   .informacja { margin-top: 8px; }
+}
+/* Kartka do wydruku (28.11.2026): na ekranie jej nie ma, na papierze jest tylko ona. Wzór: kartka tabliczki z Matmy Mai
+ * (ramki, 4 działania w rzędzie, 22 px, kreska na wynik). Kolory na sztywno, bo papier jest zawsze jasny. */
+.druk { display: none; }
+@media print {
+  @page { size: A4; margin: 16mm 18mm; }
+  html, body { background: #fff !important; color: #1d1d1f !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+  body > :not(.druk) { display: none !important; }
+  .druk { display: block; color: #1d1d1f; }
+  .druk h1 { font-size: 26px; margin: 0 0 4px; color: #1d1d1f; }
+  .druk p { margin: 0 0 6px; font-size: 15px; color: #1d1d1f; }
+  .druk .druk-linia { display: flex; gap: 32px; margin: 12px 0 16px; }
+  .druk-linia span { flex: 1; padding-bottom: 20px; border-bottom: 1px solid #1d1d1f; font-size: 13px; color: #636366; }
+  .druk-blok { border: 1px solid #c7c7cc; border-radius: 10px; padding: 10px 14px 4px; break-inside: avoid; }
+  .druk-siatka { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 14px; }
+  .druk .poz { font-size: 22px; font-variant-numeric: tabular-nums; padding: 10px 0 16px; white-space: nowrap; color: #1d1d1f; }
+  .druk .poz b { display: inline-block; min-width: 54px; border-bottom: 1.5px solid #1d1d1f; text-align: center; font-weight: 600; color: #0040dd; }
+  .druk .poz.slabe { font-weight: 700; }
+  .druk-odpowiedzi { break-before: page; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

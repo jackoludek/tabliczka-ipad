@@ -276,6 +276,86 @@
     return { faza: 'cwiczenie', kolejka: uloz(nowe, wsparcie, 'cwiczenie', losuj) };
   }
 
+  /** Zestaw słabych działań (28.11.2026, Jacek przez „Matma Mai”, wzorem incremental rehearsal): naraz najwyżej 3 słabe
+   *  mnożenia (widziane, pudełko 0 albo 1). Działanie zostaje w zestawie, aż będzie pewne (dobrze i szybko w dwa różne dni),
+   *  a na jego miejsce wchodzi następne: najpierw rodziny, które Maja myli (× 4, × 6, × 9), potem × 7 i × 8, potem reszta. */
+  const RODZINY_SLABE = [[4, 6, 9], [7, 8]];
+  const rangaRodziny = d => RODZINY_SLABE.findIndex(r => r.includes(d.a) || r.includes(d.b)) >>> 0;
+  function zestawSlabych(stan, poprzedni = [], ile = 3) {
+    const slabe = id => { const r = stan[id]; return !!(r && r.proby > 0 && r.pudelko <= 1); };
+    const zostaja = (poprzedni || []).filter(id => /^m:/.test(id) && slabe(id)).slice(0, ile);
+    const kandydaci = wszystkie().filter(d => d.typ === 'm' && slabe(d.id) && !zostaja.includes(d.id))
+      .sort((p, q) => rangaRodziny(p) - rangaRodziny(q) || stan[p.id].pudelko - stan[q.id].pudelko || trudnosc(p) - trudnosc(q));
+    return zostaja.concat(kandydaci.map(d => d.id)).slice(0, ile);
+  }
+  /** Mnożenie z zestawu razem z dzieleniami tego samego faktu (32 : 4 i 32 : 8). */
+  function powiazane(zestaw) {
+    const s = new Set();
+    for (const id of zestaw) { const d = dzialanie(id); s.add(id); s.add(`d:${d.a * d.b}:${d.a}`); s.add(`d:${d.a * d.b}:${d.b}`); }
+    return s;
+  }
+  /** Sesja z zestawem: 2 znane na rozgrzewkę, potem 3 rundy po całym zestawie (a × b, odwrócone, dzielenie), po każdym słabym
+   *  1, potem 2 znane, więc odstęp między powtórkami tego samego faktu rośnie; na koniec nowe pojedynczo i 2 najłatwiejsze znane. */
+  function ulozZestaw(stan, teraz, losuj, zestaw, dodatki) {
+    const zajete = powiazane(zestaw); for (const x of dodatki) zajete.add(x.d.id);
+    const lista = wszystkie().filter(d => !zajete.has(d.id)).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
+    const pewne = lista.filter(x => x.r && x.r.proby > 0 && x.r.pudelko >= 2);
+    const doPowt = pewne.filter(x => x.r.termin <= teraz).sort((p, q) => p.r.pudelko - q.r.pudelko || p.r.termin - q.r.termin);
+    let pula = doPowt.concat(tasuj(pewne.filter(x => !doPowt.includes(x)), losuj));
+    // Mało pewnych: dokładamy umiane choć raz, a potem najłatwiejsze, żeby było czym przekładać słabe.
+    if (pula.length < 6) pula = pula.concat(lista.filter(x => !pula.includes(x) && x.r && x.r.historia.some(h => h.ok)).sort((p, q) => q.r.pudelko - p.r.pudelko || p.trud - q.trud));
+    if (pula.length < 6) pula = pula.concat(lista.filter(x => !pula.includes(x)).sort((p, q) => p.trud - q.trud).slice(0, 6 - pula.length));
+    const latwosc = x => (x.r ? x.r.pudelko * 100 : 0) - x.trud;
+    const koniec = pula.slice().sort((a, b) => latwosc(b) - latwosc(a)).slice(0, 2);
+    const przekladka = pula.filter(x => !koniec.includes(x)), zrodlo = przekladka.length ? przekladka : pula;
+    let k = 0;
+    const znany = () => wpis(zrodlo[k++ % zrodlo.length], losuj, false);
+    const out = [znany(), znany()];
+    const orient = new Map(zestaw.map(id => { const d = dzialanie(id); return [id, d.a !== d.b && losuj() < 0.5]; }));
+    const PRZERWY = [1, 2, 2];
+    for (let runda = 0; runda < 3; runda++) for (const id of zestaw) {
+      const d = dzialanie(id);
+      const w = runda === 2 ? { id: `d:${d.a * d.b}:${d.a}`, odwroc: false } : { id, odwroc: d.a !== d.b && (runda === 1 ? !orient.get(id) : orient.get(id)) };
+      out.push({ ...w, nowe: false, powtorka: false, zestaw: true });
+      for (let i = 0; i < PRZERWY[runda]; i++) out.push(znany());
+    }
+    for (const x of dodatki) { out.push(wpis(x, losuj, true)); out.push(znany()); }
+    koniec.sort((a, b) => latwosc(a) - latwosc(b)).forEach((x, i, t) => { const w = wpis(x, losuj, false); w.latwy = true; if (i === t.length - 1) w.koniec = true; out.push(w); });
+    return out;
+  }
+
+  /** Kartka do wydruku (28.11.2026, Jacek: „it's the PAPER, not the computer, for her?”): 3 łatwe mnożenia na start, potem zestaw
+   *  słabych (każde mnożenie, odwrócone i oba dzielenia tego faktu, rundami) rozłożony po równo między znanymi, razem ile pozycji.
+   *  Zwraca [{ id, tresc, wynik, slabe }]. */
+  function kartka(stan, zestaw = [], losuj = Math.random, ile = 28) {
+    const poz = (d, odwroc, sl) => ({ id: d.id, tresc: tresc(d, odwroc), wynik: wynik(d), slabe: !!sl });
+    const z = (zestaw || []).filter(id => /^m:/.test(id)).slice(0, 3);
+    const formy = z.map(id => { const d = dzialanie(id), p = d.a * d.b;
+      return d.a === d.b ? [poz(d, false, 1), poz(dzialanie(`d:${p}:${d.a}`), false, 1)]
+        : [poz(d, false, 1), poz(d, true, 1), poz(dzialanie(`d:${p}:${d.a}`), false, 1), poz(dzialanie(`d:${p}:${d.b}`), false, 1)]; });
+    const slabe = [];
+    for (let f = 0; f < 4; f++) for (const t of formy) if (t[f]) slabe.push(t[f]);
+    const zaj = powiazane(z);
+    const lista = wszystkie().filter(d => !zaj.has(d.id)).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
+    const zna = x => !!(x.r && x.r.proby > 0 && (x.r.pudelko >= 1 || x.r.historia.some(h => h.ok)));
+    const latwe = lista.filter(x => x.d.typ === 'm').sort((p, q) => Number(zna(q)) - Number(zna(p)) || p.trud - q.trud).slice(0, 3);
+    const reszta = lista.filter(x => !latwe.includes(x));
+    const wyp = tasuj(reszta.filter(zna), losuj).concat(reszta.filter(x => !zna(x)).sort((p, q) => p.trud - q.trud))
+      .slice(0, Math.max(0, ile - latwe.length - slabe.length)).map(x => poz(x.d, x.d.typ === 'm' && x.d.a !== x.d.b && losuj() < 0.5, 0));
+    const out = latwe.map(x => poz(x.d, false, 0)), n = slabe.length + wyp.length;
+    for (let i = 0, w = 0, k = 0; i < n; i++) {
+      const sl = w < slabe.length && (k >= wyp.length || (w + 0.5) * n / slabe.length <= i + 1);
+      out.push(sl ? slabe[w++] : wyp[k++]);
+    }
+    return out;
+  }
+  /** Odsetek dobrych odpowiedzi na ekranie (8 ostatnich prób każdego działania); null, gdy ich jeszcze nie było. */
+  function trafieniaEkranu(stan, ids) {
+    let ok = 0, n = 0;
+    for (const id of new Set(ids)) for (const h of ((stan[id] && stan[id].historia) || [])) { n += 1; if (h.ok) ok += 1; }
+    return n ? ok / n : null;
+  }
+
   function dobierz(stan, teraz, ust = USTAWIENIA, losuj = Math.random, rodzaj = 'tabliczka') {
     if (rodzaj === 'klasowka') return dobierzKlasowke(stan, teraz, losuj);
     const rek = id => stan[id];
@@ -299,6 +379,16 @@
     const niewidzianeKolejno = (mnozenie.length ? mnozenie : niewidziane)
       .map(x => ({ x, k: x.trud + losuj() * 3 })).sort((a, b) => a.k - b.k).map(a => a.x);
 
+    // Zestaw słabych (podaje go app.js w ust.zestaw): sesja ćwiczy go powtórkami z rosnącym odstępem, a niewidziane dochodzą
+    // pojedynczo (2 przy dobrych wynikach, 1 przy bardzo dobrych ostatnich dniach), do tego najwyżej 1 pomylone dzielenie spoza zestawu.
+    const zestaw = rodzaj === 'tabliczka' && Array.isArray(ust.zestaw)
+      ? ust.zestaw.filter(id => /^m:/.test(id) && stan[id] && stan[id].proby > 0 && stan[id].pudelko <= 1).slice(0, 3) : [];
+    if (zestaw.length) {
+      const zaj = powiazane(zestaw);
+      const ileNiew = !niewidziane.length ? 0 : p >= 0.6 && (traf === null || traf >= 0.7) ? 2 : traf === null || traf >= 0.88 ? 1 : 0;
+      const dodatki = niewidzianeKolejno.slice(0, ileNiew).concat(uczone.filter(x => x.d.typ === 'd' && !zaj.has(x.d.id)).slice(0, 1));
+      return { faza: 'cwiczenie', kolejka: ulozZestaw(stan, teraz, losuj, zestaw, dodatki) };
+    }
     // Szybki sprawdzian, dopóki pierwsze próby idą dobrze. Gdy idą słabo, lepiej ćwiczyć to,
     // co już wiadomo, i dokładać po 1–2 niewidziane działania na sesję.
     const szybkiSprawdzian = niewidziane.length > 0 && p >= 0.6 && (traf === null || traf >= 0.7);
@@ -772,7 +862,7 @@
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,
-    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, liczby, csv,
+    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, zestawSlabych, kartka, trafieniaEkranu, liczby, csv,
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,
   };

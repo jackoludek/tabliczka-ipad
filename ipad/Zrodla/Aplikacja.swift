@@ -110,13 +110,28 @@ final class Ekran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       window.TabliczkaNatywna = {
         platforma: 'ipad',
         zapisz: function (nazwa, tresc) { return h.postMessage({ akcja: 'zapisz', nazwa: nazwa, tresc: tresc }); },
-        wyslij: function (nazwa, tresc) { return h.postMessage({ akcja: 'wyslij', nazwa: nazwa, tresc: tresc }); }
+        wyslij: function (nazwa, tresc) { return h.postMessage({ akcja: 'wyslij', nazwa: nazwa, tresc: tresc }); },
+        drukuj: function () { return h.postMessage({ akcja: 'drukuj' }); }
       };
     })();
     """
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         guard let d = message.body as? [String: Any], d["akcja"] is String else { replyHandler(nil, "Zła prośba."); return }
+        // Kartka do wydruku: drukarka iPada (AirPrint), na papierze tylko kartka (@media print w styl.css).
+        if (d["akcja"] as? String) == "drukuj" {
+            if etapTestu > 0 { replyHandler("", nil); return }
+            let info = UIPrintInfo(dictionary: nil)
+            info.outputType = .general
+            info.jobName = "Tabliczka - kartka"
+            let pc = UIPrintInteractionController.shared
+            pc.printInfo = info
+            pc.printFormatter = web.viewPrintFormatter()
+            _ = pc.present(from: CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1), in: view, animated: true) { _, _, blad in
+                replyHandler(blad == nil ? "" : "Nie udało się otworzyć drukowania.", nil)
+            }
+            return
+        }
         let nazwa = (d["nazwa"] as? String) ?? "tabliczka-odpowiedzi.csv"
         let tresc = (d["tresc"] as? String) ?? ""
         let bezpieczna = nazwa.replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "-", options: .regularExpression)

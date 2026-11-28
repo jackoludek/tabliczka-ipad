@@ -181,6 +181,7 @@
   </div>
 
   <section class="panel" id="panel-mnozenie" role="tabpanel">
+    <p class="drugi" id="rodzice-zestaw" hidden></p>
     <div class="siatka-ramka"><table class="siatka" id="siatka-mnozenie"></table></div>
     <p class="legenda" id="legenda-mnozenie"></p>
   </section>
@@ -232,6 +233,14 @@
       <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="udostepnij-csv" hidden><span class="t">Wyślij tabelę</span></button>
     </div>
     <p class="drugi" id="eksport-info" aria-live="polite"></p>
+    <h2>Na papierze</h2>
+    <p class="drugi">A4 z działaniami, które teraz ćwiczy, na drugiej stronie odpowiedzi.</p>
+    <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="kartka-drukuj"><span class="t">Kartka do wydruku</span></button></div>
+    <div class="wiersz-pola przyciski-blisko" id="kartka-wynik" hidden>
+      <label class="pole-etykieta etykieta-w-rzedzie" for="kartka-dobrze" id="kartka-etykieta">Dobrze na kartce</label>
+      <input class="pole pole-liczba" id="kartka-dobrze" type="number" min="0" max="32" inputmode="numeric">
+    </div>
+    <p class="drugi" id="kartka-porownanie" aria-live="polite"></p>
     <h2>Ostatnie 30 odpowiedzi</h2>
     <p class="drugi">Kolumny można przestawiać: przeciągnij nagłówek albo Alt i strzałka.</p>
     <div class="tabela-ramka"><table class="tabela" id="tabela-odpowiedzi"><thead><tr id="tabela-naglowek"></tr></thead><tbody id="tabela-cialo"></tbody></table></div>
@@ -297,6 +306,21 @@
   </section>
 </main>
 
+
+<!-- Kartka do wydruku: widać ją tylko na papierze (@media print w styl.css). -->
+<section class="druk" id="druk" aria-hidden="true">
+  <div class="druk-strona">
+    <h1>Tabliczka na kartce</h1>
+    <p>Pisz wynik na kresce. Bez pośpiechu i bez kalkulatora.</p>
+    <p class="druk-linia"><span>Imię</span><span>Data</span></p>
+    <div class="druk-blok"><div class="druk-siatka" id="druk-zadania"></div></div>
+  </div>
+  <div class="druk-strona druk-odpowiedzi">
+    <h1>Odpowiedzi dla rodzica</h1>
+    <p id="druk-klucz-opis"></p>
+    <div class="druk-blok"><div class="druk-siatka" id="druk-klucz"></div></div>
+  </div>
+</section>
 
 <script src="silnik.js"></script>
 <script src="baza.js"></script>

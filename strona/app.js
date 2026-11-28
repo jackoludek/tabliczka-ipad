@@ -146,7 +146,10 @@
 
   function zacznijSesje(rodzaj = 'tabliczka') {
     stanPrzed = JSON.parse(JSON.stringify(stan.dzialania));
-    sesja = S.nowaSesja(stan.dzialania, Date.now(), S.USTAWIENIA, Math.random, rodzaj);
+    // Zestaw słabych (najwyżej 3) trzymamy w stanie, żeby był ten sam z sesji na sesję, aż działanie będzie pewne.
+    let ust = S.USTAWIENIA;
+    if (rodzaj === 'tabliczka') { stan.zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw); ust = { ...S.USTAWIENIA, zestaw: stan.zestaw }; }
+    sesja = S.nowaSesja(stan.dzialania, Date.now(), ust, Math.random, rodzaj);
     if (rodzaj === 'tabliczka' && S.odblokowane(stan.dzialania, stan.ustawienia).reszta) S.dolozReszte(sesja, stan.dzialania, Date.now(), 2);
     pokaz('sesja');
     nastepne();
@@ -749,6 +752,9 @@
     $('rodzice-sesje').textContent = ost
       ? `Ostatnia sesja ${new Date(ost.koniec).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}, razem ${stan.sesje.length}.`
       : 'Jeszcze nie było sesji.';
+    const zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw);
+    $('rodzice-zestaw').textContent = zestaw.length ? `Teraz ćwiczy: ${zestaw.map(id => S.tresc(S.dzialanie(id))).join(', ')}.` : '';
+    $('rodzice-zestaw').hidden = !zestaw.length;
     siatka($('siatka-mnozenie'), 'm'); siatka($('siatka-dzielenie'), 'd'); siatkaReszt($('siatka-reszta'));
     const podCzasem = 'Liczba pod wynikiem: średni czas w sekundach.'; // znak stanu tłumaczą kratki legendy
     legenda($('legenda-mnozenie'), podCzasem); legenda($('legenda-dzielenie'), podCzasem);
@@ -756,6 +762,7 @@
     panelModulow();
     polaUstawien();
     for (const id of ['bonus-info', 'pin-info', 'eksport-info']) powiedz(id, '');
+    panelKartki();
     panelSloika(); panelUstawien();
     naglowekTabeli();
     pokaz('rodzice');
@@ -885,6 +892,42 @@
     catch (e) { if (e && e.name !== 'AbortError') powiedz('eksport-info', 'Nie udało się wysłać. Użyj „Pobierz tabelę”.', true); }
   }
 
+  // Kartka do wydruku (28.11.2026): A4 z zestawem słabych działań, na drugiej stronie odpowiedzi. Na ekranie jej nie ma,
+  // na papierze jest tylko ona (@media print). Android drukuje przez most (PrintManager), iPad przez UIPrintInteractionController,
+  // Windows (WebView2) i przeglądarka przez window.print. Wynik z papieru rodzic wpisuje obok trafień z ekranu.
+  function drukKartki(lista, ts) {
+    const zad = $('druk-zadania'), klucz = $('druk-klucz'); zad.textContent = ''; klucz.textContent = '';
+    for (const p of lista) for (const [cel, w] of [[zad, ''], [klucz, String(p.wynik)]]) {
+      const d = document.createElement('div'); d.className = p.slabe && cel === klucz ? 'poz slabe' : 'poz';
+      d.append(`${p.tresc} = `); const b = document.createElement('b'); b.textContent = w; d.appendChild(b); cel.appendChild(d);
+    }
+    const data = new Date(ts).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }), imie = stan.ustawienia.imie;
+    $('druk-klucz-opis').textContent = `Kartka z ${data}, ${lista.length}\u00a0${dzialan(lista.length)}. Pogrubione ćwiczy teraz ${imie || 'dziecko'}.`;
+  }
+  async function drukujKartke() {
+    const teraz = Date.now();
+    stan.zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw);
+    const lista = S.kartka(stan.dzialania, stan.zestaw);
+    drukKartki(lista, teraz);
+    stan.kartki = (stan.kartki || []).concat([{ ts: teraz, ids: lista.map(p => p.id), n: lista.length, dobrze: null }]).slice(-20);
+    zapisz(); panelKartki();
+    if (NATYWNA && typeof NATYWNA.drukuj === 'function') {
+      const t = String((await NATYWNA.drukuj()) || '');
+      if (t) powiedz('kartka-porownanie', t, /^Nie udało/.test(t));
+      return;
+    }
+    window.print();
+  }
+  function panelKartki() {
+    const k = (stan.kartki || []).slice(-1)[0];
+    $('kartka-wynik').hidden = !k;
+    if (!k) { $('kartka-porownanie').textContent = ''; return; }
+    $('kartka-etykieta').textContent = `Dobrze na kartce z ${new Date(k.ts).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}, z ${k.n}`;
+    $('kartka-dobrze').max = String(k.n); $('kartka-dobrze').value = k.dobrze === null ? '' : String(k.dobrze);
+    const e = S.trafieniaEkranu(stan.dzialania, k.ids);
+    const ekran = e === null ? 'Na ekranie tych działań jeszcze nie było.' : `Na ekranie te same działania: ${Math.round(100 * e)}% dobrze.`;
+    $('kartka-porownanie').textContent = k.dobrze === null ? `Po sprawdzeniu wpisz, ile było dobrze. ${ekran}` : `Na kartce ${k.dobrze} z ${k.n} (${Math.round(100 * k.dobrze / k.n)}%). ${ekran}`;
+  }
   // Kasowanie bez pytania: dane idą najpierw do kopii, a „Cofnij wyczyszczenie” albo Ctrl+Z je przywraca.
   async function wyczysc() {
     if (!(await B.wyczysc())) { powiedz('dane-info', 'Nie udało się zrobić kopii, więc nic nie zostało skasowane.', true); return; }
@@ -949,6 +992,15 @@
       zmianaUstawien('zmiana liczby zadań', { zadanSlupka: przed }, { zadanSlupka: stan.ustawienia.zadanSlupka });
     });
     $('koniec-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
+    $('kartka-drukuj').addEventListener('click', drukujKartke);
+    $('kartka-dobrze').addEventListener('change', ev => {
+      const k = (stan.kartki || []).slice(-1)[0]; if (!k) return;
+      const n = Math.round(Number(ev.target.value)), przed = k.dobrze;
+      const po = ev.target.value === '' || !Number.isFinite(n) ? null : Math.min(k.n, Math.max(0, n));
+      const ustaw = v => () => { k.dobrze = v; zapisz(); panelKartki(); return true; };
+      ustaw(po)();
+      if (przed !== po) krok('wynik z kartki', ustaw(przed), ustaw(po));
+    });
     // Jacek, 28.11.2026: „5 to minimum, ona chętnie i więcej, do 10, a nawet 15”. Każde 5 minut to osobna sesja
     // z własnym łatwym początkiem i końcem; do limitu dziennego każda daje punkty, potem idą bez punktów.
     $('koniec-dalej').addEventListener('click', () => przyDoroslym(() => { if (ostatniRodzaj === 'slupek') zacznijSlupek(); else zacznijSesje(ostatniRodzaj); }));

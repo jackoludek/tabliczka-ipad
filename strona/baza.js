@@ -15,6 +15,8 @@
       dzialania: {},
       sloik: { punkty: 0, historia: [] },
       sesje: [],
+      zestaw: [], // najwyżej 3 słabe mnożenia ćwiczone powtórkami (S.zestawSlabych)
+      kartki: [], // wydrukowane kartki: { ts, ids, n, dobrze } (dobrze wpisuje rodzic), najwyżej 20
       slupek: { poziom: 1, gladkich: 0, zadan: 0 },
       ustawienia: {
         // Imię wpisują rodzice w aplikacji; strona jest publiczna, więc domyślnie bez imienia.
