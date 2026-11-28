@@ -19,6 +19,7 @@
       ustawienia: {
         // Imię wpisują rodzice w aplikacji; strona jest publiczna, więc domyślnie bez imienia.
         imie: '', punktyZaSesje: 10, sesjiDziennie: 3, celPunkty: 300, celOpis: '400 Robuxów', pin: '', sloik2: true,
+        premiaPewne: 10, premiaDni: 10,
         moduly: { reszta: 'auto', slupek: 'auto', klasowka: 'tak' }, zadanSlupka: 3,
       },
     };

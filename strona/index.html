@@ -242,14 +242,15 @@
         <div><label class="pole-etykieta" for="u-sesji">Sesji z punktami na dzień</label><input class="pole" id="u-sesji" type="number" min="1" max="5" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-cel">Punktów do nagrody</label><input class="pole" id="u-cel" type="number" min="10" max="10000" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-opis">Nagroda</label><input class="pole" id="u-opis" maxlength="40"></div>
+        <div><label class="pole-etykieta" for="u-premia-pewne">Premia: 5 pewnych</label><input class="pole" id="u-premia-pewne" type="number" min="0" max="100" inputmode="numeric"></div>
+        <div><label class="pole-etykieta" for="u-premia-dni">Premia: 5 dni z rzędu</label><input class="pole" id="u-premia-dni" type="number" min="0" max="100" inputmode="numeric"></div>
       </div>
       <p class="drugi" id="nagroda-info" aria-live="polite"></p>
       <div class="przyciski przyciski-lewo przyciski-blisko">
         <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="wymien"><span class="t">Wymień na nagrodę</span></button>
         <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="cofnij-wymiane" aria-label="Cofnij wymianę"><span class="t">Cofnij</span></button>
       </div>
-      <h2>Bonus</h2>
-      <p class="drugi">Nie liczy się do dziennego limitu sesji.</p>
+      <h2>Bonus poza dziennym limitem</h2>
       <div class="pola-bonus">
         <div><label class="pole-etykieta" for="u-bonus">Punkty</label><input class="pole" id="u-bonus" type="number" min="1" max="500" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-bonus-opis">Za co (dziecko to zobaczy)</label><input class="pole" id="u-bonus-opis" maxlength="40" placeholder="za cały tydzień"></div>

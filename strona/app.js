@@ -145,6 +145,7 @@
   function zacznijSesje(rodzaj = 'tabliczka') {
     stanPrzed = JSON.parse(JSON.stringify(stan.dzialania));
     sesja = S.nowaSesja(stan.dzialania, Date.now(), S.USTAWIENIA, Math.random, rodzaj);
+    if (rodzaj === 'tabliczka' && S.odblokowane(stan.dzialania, stan.ustawienia).reszta) S.dolozReszte(sesja, stan.dzialania, Date.now(), 2);
     pokaz('sesja');
     nastepne();
   }
@@ -327,10 +328,11 @@
     }
     stan.sesje.push({ id: s.id, rodzaj: s.rodzaj, start: s.start, koniec: teraz, faza: s.faza, pytan: pod.pytan, dobrze: pod.dobrze, punkty: pkt.punkty });
     if (stan.sesje.length > 500) stan.sesje = stan.sesje.slice(-500);
+    const zdPremii = dodajPremie(teraz);
     zapisz();
     $('koniec-tytul').textContent = pod.dobrze > 0 ? 'Brawo!' : 'Koniec na dziś';
     const z = $('koniec-zdania'); z.textContent = '';
-    for (const t of pod.zdania) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
+    for (const t of pod.zdania.concat(zdPremii)) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
     const kartka = S.doKartki(s), lista = $('koniec-kartka-lista');
     lista.textContent = '';
     for (const t of kartka) { const li = document.createElement('li'); li.textContent = t; lista.appendChild(li); }
@@ -506,13 +508,14 @@
     if (pkt.punkty > 0) { stan.sloik.punkty += pkt.punkty; stan.sloik.historia.push({ ts: teraz, zmiana: pkt.punkty, powod: 'sesja' }); }
     const bez = s.odpowiedzi.filter(o => o.ok).length;
     stan.sesje.push({ id: s.id, rodzaj: 'slupek', start: s.start, koniec: teraz, faza: 'slupek', pytan: s.odpowiedzi.length, dobrze: bez, punkty: pkt.punkty });
+    const zdPremii = dodajPremie(teraz);
     zapisz();
     $('koniec-tytul').textContent = 'Brawo!';
     const zd = [`Zadań w słupku: ${s.odpowiedzi.length}.`];
     if (bez > 0) zd.push(bez === s.odpowiedzi.length ? 'Wszystkie bez jednej pomyłki.' : `Bez jednej pomyłki: ${bez}.`);
     if (stan.slupek.poziom > s.poziomNaStart) zd.push(`Następnym razem nowy poziom: ${S.POZIOMY_SLUPKA[stan.slupek.poziom]}.`);
     const z = $('koniec-zdania'); z.textContent = '';
-    for (const t of zd) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
+    for (const t of zd.concat(zdPremii)) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
     $('koniec-punkty').textContent = pkt.punkty > 0 ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.`
       : pkt.powod === 'limit' ? 'Punkty na dziś już są w słoiku. To ćwiczenie i tak się liczy.' : 'Sesja była krótka, więc tym razem bez punktów.';
     pokaz('koniec');
@@ -520,6 +523,13 @@
 
   // --- Słoik -------------------------------------------------------------------------------------
 
+  /** Premie za postęp (S.premie): punkty i wpis w historii słoika, a dla ekranu „Brawo” zdania z liczbą punktów. */
+  function dodajPremie(teraz) {
+    const w = S.premie(stan, teraz, stan.ustawienia);
+    stan.sloik.progPewnych = w.prog; stan.sloik.seriaDzien = w.seriaDzien;
+    for (const p of w.lista) { stan.sloik.punkty += p.punkty; stan.sloik.historia.push({ ts: teraz, zmiana: p.punkty, powod: 'premia', opis: p.opis }); }
+    return w.lista.map(p => `Premia +${ilePkt(p.punkty)}: ${p.zdanie}`);
+  }
   function pokazSloik() {
     const u = stan.ustawienia, p = stan.sloik.punkty;
     $('sloik-punkty').textContent = String(p);
@@ -527,11 +537,12 @@
     const brak = Math.max(0, u.celPunkty - p);
     $('sloik-cel').textContent = brak > 0 ? `Do nagrody (${bezPrzerwy(u.celOpis)}) brakuje ${ilePkt(brak)}.` : `Uzbierane! Nagroda: ${bezPrzerwy(u.celOpis)}. Powiedz rodzicom.`;
     $('sloik-wypelnienie').style.height = Math.min(100, Math.round(100 * p / Math.max(1, u.celPunkty))) + '%';
-    $('sloik-zasady').textContent = `Punkty są za skończone sesje, najwyżej ${u.sesjiDziennie} dziennie. Nie za szybkość i nie za wynik.`;
+    $('sloik-zasady').textContent = `Punkty są za skończone sesje, najwyżej ${u.sesjiDziennie} dziennie. Nie za szybkość i nie za wynik.`
+      + (u.premiaPewne > 0 || u.premiaDni > 0 ? ' Premie są za postęp: 5 nowych pewnych działań i 5 dni z rzędu.' : '');
     // Trzy ostatnie wpisy: tu dziecko widzi bonus od rodziców („Za co (dziecko to zobaczy)”).
     const ostatnio = stan.sloik.historia.slice(-3).reverse(), ul = $('sloik-ostatnio'); ul.textContent = '';
     for (const x of ostatnio) {
-      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'bonus' ? (x.opis || 'bonus od rodziców') : bezPrzerwy(x.opis || 'wymiana na nagrodę');
+      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'premia' ? `premia: ${x.opis}` : x.powod === 'bonus' ? (x.opis || 'bonus od rodziców') : bezPrzerwy(x.opis || 'wymiana na nagrodę');
       const li = document.createElement('li'); li.textContent = `${zmianaPkt(x)} ${za} · ${kiedyKrotko(x.ts)}`; ul.appendChild(li);
     }
     $('sloik-ostatnio-tytul').hidden = ul.hidden = !ostatnio.length;
@@ -701,7 +712,7 @@
     if (!h.length) { const li = document.createElement('li'); li.textContent = 'Jeszcze pusto.'; ul.appendChild(li); }
     for (const x of h) {
       const li = document.createElement('li');
-      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'bonus' ? `bonus${x.opis ? `: ${x.opis}` : ''}` : x.opis || 'wymiana na nagrodę';
+      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'premia' ? `premia: ${x.opis}` : x.powod === 'bonus' ? `bonus${x.opis ? `: ${x.opis}` : ''}` : x.opis || 'wymiana na nagrodę';
       li.textContent = `${kiedyKrotko(x.ts)} · ${zmianaPkt(x)} ${za}`;
       ul.appendChild(li);
     }
@@ -756,8 +767,9 @@
   function polaUstawien() {
     const u = stan.ustawienia;
     $('u-imie').value = u.imie; $('u-punkty').value = u.punktyZaSesje; $('u-sesji').value = u.sesjiDziennie; $('u-cel').value = u.celPunkty; $('u-opis').value = u.celOpis;
+    $('u-premia-pewne').value = u.premiaPewne; $('u-premia-dni').value = u.premiaDni;
   }
-  const POLA_NAGRODY = ['imie', 'punktyZaSesje', 'sesjiDziennie', 'celPunkty', 'celOpis'];
+  const POLA_NAGRODY = ['imie', 'punktyZaSesje', 'sesjiDziennie', 'celPunkty', 'celOpis', 'premiaPewne', 'premiaDni'];
   const wybierz = (o, klucze) => Object.fromEntries(klucze.map(k => [k, o[k]]));
   /** Krok cofania dla zmiany ustawień: wartości przed i po. */
   function zmianaUstawien(opis, przed, po) {
@@ -776,6 +788,8 @@
     u.sesjiDziennie = liczba($('u-sesji').value, 1, 5, u.sesjiDziennie);
     u.celPunkty = liczba($('u-cel').value, 10, 10000, u.celPunkty);
     u.celOpis = $('u-opis').value.trim().slice(0, 40) || u.celOpis;
+    u.premiaPewne = liczba($('u-premia-pewne').value, 0, 100, u.premiaPewne);
+    u.premiaDni = liczba($('u-premia-dni').value, 0, 100, u.premiaDni);
     zapisz();
     // Pola pokazują to, co naprawdę zapisane (na przykład 5 zamiast wpisanych 50 sesji).
     // Sukces bez komunikatu: zapis działa od razu, a pola pokazują to, co zapisane.
@@ -918,7 +932,7 @@
     $('rodzice-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     $('zakladki').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) wybierzZakladke(b.dataset.id); });
     $('nagroda-formularz').addEventListener('submit', zapiszNagrode);
-    for (const id of ['u-punkty', 'u-sesji', 'u-cel', 'u-opis']) $(id).addEventListener('change', () => zapiszNagrode());
+    for (const id of ['u-punkty', 'u-sesji', 'u-cel', 'u-opis', 'u-premia-pewne', 'u-premia-dni']) $(id).addEventListener('change', () => zapiszNagrode());
     $('u-imie').addEventListener('change', () => zapiszNagrode());
     $('wymien').addEventListener('click', wymien);
     $('cofnij-wymiane').addEventListener('click', cofnijWymiane);

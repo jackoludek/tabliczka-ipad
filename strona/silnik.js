@@ -475,6 +475,38 @@
     return { punkty: ust.punktyZaSesje, powod: 'sesja' };
   }
 
+  /** Premie za postęp, a nie za bezbłędność (28.11.2026, Jacek przez „Matma Mai”): premiaPewne za każde kolejne 5 działań
+   *  w stanie „pewne” ponad najlepszy dotąd wynik (progPewnych) i premiaDni za każde 5 dni ćwiczenia z rzędu.
+   *  Pierwsze wywołanie tylko zapamiętuje, ile pewnych już jest, bez zaległych premii. Nie zmienia stanu. */
+  function premie(stan, teraz, ust) {
+    const sl = stan.sloik || {}, lista = [];
+    const pewne = Object.values(stan.dzialania || {}).filter(r => r && r.pudelko >= 2).length;
+    let prog = typeof sl.progPewnych === 'number' ? sl.progPewnych : pewne - (pewne % 5);
+    while (pewne >= prog + 5) {
+      prog += 5;
+      if (ust.premiaPewne > 0) lista.push({ punkty: ust.premiaPewne, opis: `${prog} pewnych działań`, zdanie: 'kolejne 5 działań masz już pewne.' });
+    }
+    const dzis = kluczDnia(teraz), dni = new Set((stan.sesje || []).map(x => kluczDnia(x.koniec)));
+    let seria = 0;
+    for (let d = teraz; seria < 400 && dni.has(kluczDnia(d)); d = dodajDni(d, -1)) seria += 1;
+    let seriaDzien = sl.seriaDzien || 0;
+    if (seria >= 5 && seria % 5 === 0 && seriaDzien !== dzis && ust.premiaDni > 0) {
+      seriaDzien = dzis;
+      lista.push({ punkty: ust.premiaDni, opis: `${seria} dni z rzędu`, zdanie: `ćwiczysz ${seria} dni z rzędu.` });
+    }
+    return { lista, prog, seriaDzien };
+  }
+
+  /** Gdy dzielenie z resztą jest otwarte, zwykła sesja dostaje ile takich działań (Jacek, 28.11.2026: „przechodzić do dzielenia
+   *  z automatu”), rozłożonych w środku, przed łatwymi na koniec. Zwraca, ile dołożono. */
+  function dolozReszte(s, stan, teraz, ile = 2, losuj = Math.random) {
+    const r = dobierz(stan, teraz, USTAWIENIA, losuj, 'reszta').kolejka.filter(w => !w.latwy && !w.koniec);
+    const wybrane = r.filter(w => w.nowe).concat(r.filter(w => !w.nowe)).slice(0, ile);
+    const srodek = s.kolejka.length - latweNaKoncu(s, 0);
+    wybrane.forEach((w, i) => s.kolejka.splice(Math.max(1, Math.round(srodek * (i + 1) / (wybrane.length + 1)) + i), 0, w));
+    return wybrane.length;
+  }
+
   function sesjeZPunktamiDzis(sloik, teraz) {
     const dzien = kluczDnia(teraz);
     return sloik.historia.filter(h => h.powod === 'sesja' && kluczDnia(h.ts) === dzien).length;
@@ -718,7 +750,7 @@
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,
-    punktyZaSesje, sesjeZPunktamiDzis, liczby, csv,
+    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, liczby, csv,
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,
   };
