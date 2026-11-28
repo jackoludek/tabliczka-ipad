@@ -142,25 +142,47 @@
     if (maly === duzy) return `${maly} × ${maly - 1} i dodaj jeszcze ${maly}`;
     return `${duzy} × 5 = ${duzy * 5}, potem dodaj ${maly - 5} × ${duzy}`;
   }
-  /** Kropki do sposobu: prostokąt rzędów jak w fińskich i szwedzkich podręcznikach (najpierw zrozumieć, potem zapamiętać).
-   * wiersze to grupy rzędów (z odstępem między grupami), kolumny to kropki w rzędzie,
-   * blade to puste kółka z prawej: ostatnia kolumna do odjęcia przy × 9, druga połowa dziesiątki przy × 5.
-   * Grupy idą za tym, co mówi sposob(). Przy reszcie bez kropek. */
-  function model(d, odwroc) {
-    if (d.typ === 'r' || d.typ === 'h' || d.typ === 'p') return null;
-    if (d.typ === 'd') return { wiersze: [d.a], kolumny: d.b, blade: 0 };
+  /** Klocki do sposobu (28.11.2026, metoda skandynawska według rozmowy „Matma Mai”): trudne działanie ze znanych, bez kropek
+   * do liczenia (Maja: „przecież nie będę ich liczyła”). Dwa klocki, każdy z działaniem i wynikiem, szerokie w proporcji
+   * do wielkości (waga), i kroki z pytaniem („Ile to 5 × 8?”, potem „Dodaj jeszcze jedno 8.”). Przy dzieleniu klocki mnożenia,
+   * które je sprawdza. Sposoby: × 2 podwój, × 5 połowa z × 10, × 9 to × 10 bez jednego rzędu, × 3 to × 2 i jeszcze jeden rząd,
+   * × 4 dwa razy × 2, × 6 to × 5 i jeszcze jeden rząd, × 7 to × 5 i × 2, × 8 dwa razy × 4. Połowa i podwojenie dziesiątkami osobno.
+   * Zwraca { czesci: [{ tekst, wynik, waga, minus }], rownanie, wynik, kroki: [{ pytanie, odp }] } albo null. */
+  const PIERWSZENSTWO = [2, 5, 9, 3, 4, 6, 7, 8];
+  function klocki(d, odwroc) {
+    if (d.typ === 'd') return klocki({ typ: 'm', a: d.a, b: d.b }, false);
+    if (d.typ === 'h') {
+      const n = d.a, j = n % 10, dz = j ? n - j : n === 30 ? 20 : 0, re = j || (n === 30 ? 10 : 0);
+      if (!dz) return null;
+      return { czesci: [{ tekst: `${dz} : 2`, wynik: dz / 2, waga: dz }, { tekst: `${re} : 2`, wynik: re / 2, waga: re }],
+        rownanie: `${dz / 2} + ${re / 2}`, wynik: n / 2,
+        kroki: [{ pytanie: `Ile to połowa z ${dz}?`, odp: dz / 2 }, { pytanie: `Dodaj połowę z ${re}.`, odp: n / 2 }] };
+    }
+    if (d.typ === 'p') {
+      const k = d.a, j = k % 10;
+      if (!j) return null;
+      return { czesci: [{ tekst: `2 × ${k - j}`, wynik: 2 * (k - j), waga: k - j }, { tekst: `2 × ${j}`, wynik: 2 * j, waga: j }],
+        rownanie: `${2 * (k - j)} + ${2 * j}`, wynik: 2 * k,
+        kroki: [{ pytanie: `Ile to 2 × ${k - j}?`, odp: 2 * (k - j) }, { pytanie: `Dodaj 2 × ${j}.`, odp: 2 * k }] };
+    }
+    if (d.typ !== 'm') return null;
     const [x, y] = odwroc ? [d.b, d.a] : [d.a, d.b];
-    const maly = Math.min(x, y), duzy = Math.max(x, y);
-    if (maly === 2) return { wiersze: [1, 1], kolumny: duzy, blade: 0 };
-    if (maly === 5 || duzy === 5) return { wiersze: [maly === 5 ? duzy : maly], kolumny: 10, blade: 5 };
-    if (duzy === 9) return { wiersze: [maly], kolumny: 10, blade: 1 };
-    if (maly === 4 || duzy === 4) return { wiersze: [2, 2], kolumny: maly === 4 ? duzy : maly, blade: 0 };
-    if (maly === 8 || duzy === 8) return { wiersze: [4, 4], kolumny: maly === 8 ? duzy : maly, blade: 0 };
-    if (maly === 3) return { wiersze: [1, 1, 1], kolumny: duzy, blade: 0 };
-    if (maly === duzy) return { wiersze: [maly - 1, 1], kolumny: maly, blade: 0 };
-    return { wiersze: [5, maly - 5], kolumny: duzy, blade: 0 };
-  }
-  /** Pomylone w tej sesji, najwyżej 3, do napisania raz ręką na kartce (szwedzki powrót do papieru).
+    const f = PIERWSZENSTWO.find(n => n === x || n === y), k = f === x ? y : x, W = f * k;
+    const c = (ile, minus) => ({ tekst: `${ile} × ${k}`, wynik: ile * k, waga: ile, minus: !!minus });
+    const dwa = (p, q, drugie) => ({ czesci: [p, q], rownanie: `${p.wynik} + ${q.wynik}`, wynik: W,
+      kroki: [{ pytanie: `Ile to ${p.tekst}?`, odp: p.wynik }, { pytanie: drugie, odp: W }] });
+    if (f === 2) return { czesci: [{ tekst: `${k}`, wynik: k, waga: 1 }, { tekst: `${k}`, wynik: k, waga: 1 }], rownanie: `${k} + ${k}`, wynik: W,
+      kroki: [{ pytanie: `Podwój: ile to ${k} + ${k}?`, odp: W }] };
+    if (f === 5) return { czesci: [c(10)], rownanie: `${10 * k} : 2`, wynik: W,
+      kroki: [{ pytanie: `Ile to 10 × ${k}?`, odp: 10 * k }, { pytanie: `A połowa z ${10 * k}?`, odp: W }] };
+    if (f === 9) return { czesci: [c(10), c(1, true)], rownanie: `${10 * k} − ${k}`, wynik: W,
+      kroki: [{ pytanie: `Ile to 10 × ${k}?`, odp: 10 * k }, { pytanie: `Odejmij jedno ${k}.`, odp: W }] };
+    if (f === 3) return dwa(c(2), c(1), `Dodaj jeszcze jedno ${k}.`);
+    if (f === 4) return dwa(c(2), c(2), `Podwój: ${2 * k} + ${2 * k}.`);
+    if (f === 6) return dwa(c(5), c(1), `Dodaj jeszcze jedno ${k}.`);
+    if (f === 7) return dwa(c(5), c(2), `Dodaj jeszcze 2 × ${k}.`);
+    return dwa(c(4), c(4), `Podwój: ${4 * k} + ${4 * k}.`);
+  }  /** Pomylone w tej sesji, najwyżej 3, do napisania raz ręką na kartce (szwedzki powrót do papieru).
    * Bez reszty, bo tam wynik zależy od dzielnej. */
   function doKartki(s, ile = 3) {
     const ids = [];
@@ -746,7 +768,7 @@
 
   const Silnik = {
     MIN, MAX, ODSTEPY_DNI, NAJWYZSZE, USTAWIENIA,
-    wszystkie, reszty, klasowka, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, model, doKartki,
+    wszystkie, reszty, klasowka, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, klocki, doKartki,
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,

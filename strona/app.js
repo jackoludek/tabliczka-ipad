@@ -171,7 +171,7 @@
     $('dzialanie').setAttribute('aria-label', czytaj(t) + (zReszta ? ', ile to jest i ile zostaje?' : ', ile to jest?'));
     $('informacja').textContent = '';
     $('sposob').textContent = '';
-    pokazModel(null);
+    pomoc = null; pokazKlocki(null);
     napis('klawisz-ok', zReszta ? 'Wpisz resztę' : 'Sprawdź');
     $('podpowiedz').disabled = false;
     pokazWpisane();
@@ -187,47 +187,40 @@
     }));
   }
 
-  // Kropki do sposobu (S.model): grupy rzędów z odstępem, puste kółka z prawej. Liczby tylko z silnika, więc innerHTML jest bezpieczne.
-  const odmiana = (n, jeden, kilka, wiele) => n === 1 ? jeden : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? kilka : wiele;
-  /** wynikWidac: po odpowiedzi ostatnia suma to wynik (pogrubiony), przy „Pomóż mi” stoi tam „?”, żeby nie zdradzić wyniku. */
-  function pokazModel(m, wynikWidac) {
-    const el = $('model');
-    if (!m) { el.hidden = true; el.textContent = ''; el.style.flexBasis = ''; return; }
-    // Kropka ma zawsze tę samą wielkość (SKALA px na jednostkę), więc 2 × 5 to mały prostokąt, a 7 × 9 duży.
-    // Wysokość idzie do flex-basis: gdy w karcie brakuje miejsca, rysunek maleje w całości.
-    const K = 12, R = 4.5, ODSTEP = 8, SKALA = 1.5; // kratka 18 px, kropka 13,5 px, odstęp grup 12 px
-    // Podpisy (Jacek, 28.11.2026: „pion i poziom z boków”): nad rzędem jedna liczba, ile w nim pełnych kropek,
-    // a z prawej przy każdym rzędzie suma narastająco (6, 12, 18 …). Pas na podpisy po obu stronach, żeby kropki stały na środku.
-    const rzedy = m.wiersze.reduce((x, y) => x + y, 0), pelne = m.kolumny - m.blade;
-    const G = 17, M = 26, LITERA = 11.5, POL_CYFRY = 4.2; // pas u góry, pas z boku, krój podpisu (17 px na ekranie), pół wysokości cyfry (Inter)
-    const w = m.kolumny * K, h = G + rzedy * K + (m.wiersze.length - 1) * ODSTEP;
-    let kropki = `<text class="l" x="${pelne * K / 2}" y="${G - 4}" text-anchor="middle" font-size="${LITERA}">${pelne}</text>`;
-    let y0 = G, nr = 0;
-    for (const g of m.wiersze) {
-      for (let r = 0; r < g; r++) {
-        const cy = y0 + r * K + K / 2;
-        for (let c = 0; c < m.kolumny; c++) {
-          const blada = c >= m.kolumny - m.blade;
-          kropki += `<circle class="${blada ? 'b' : 'k'}" cx="${c * K + K / 2}" cy="${cy}" r="${blada ? R - 0.75 : R}"/>`;
-        }
-        nr += 1;
-        const ostatni = nr === rzedy;
-        kropki += `<text class="${ostatni ? 'w' : 'l'}" x="${w + 5}" y="${cy + POL_CYFRY}" font-size="${LITERA}">${ostatni && !wynikWidac ? '?' : nr * pelne}</text>`;
-      }
-      y0 += g * K + ODSTEP;
+  // Klocki do sposobu (S.klocki): trudne działanie ze znanych, jak w metodzie skandynawskiej. Etap 0: pytanie o pierwszy klocek
+  // („= ?”), etap 1: wyniki klocków i równanie „= ?”, etap 2: wszystko z wynikiem. Bez kropek do liczenia (Maja, 28.11.2026:
+  // „przecież nie będę ich liczyła”). Tekst tylko przez textContent.
+  let pomoc = null; // „Pomóż mi” krok po kroku: { k: klocki, i: numer kroku }
+  function pokazKlocki(k, etap, zapas) {
+    const el = $('klocki'); el.textContent = '';
+    if (!k) { el.hidden = true; return; }
+    const widac = etap >= 1 || k.kroki.length === 1;
+    const rzad = document.createElement('div'); rzad.className = 'klocki-rzad';
+    for (const c of k.czesci) {
+      const b = document.createElement('div'); b.className = c.minus ? 'klocek klocek-minus' : 'klocek'; b.style.flexGrow = String(c.waga);
+      const t = document.createElement('span'); t.className = 'klocek-tekst'; t.textContent = (c.minus ? '− ' : '') + c.tekst; b.appendChild(t);
+      if (c.tekst !== String(c.wynik)) { const w = document.createElement('span'); w.className = 'klocek-wynik'; w.textContent = `= ${widac ? c.wynik : '?'}`; b.appendChild(w); }
+      rzad.appendChild(b);
     }
-    let opis = `${rzedy} ${odmiana(rzedy, 'rząd', 'rzędy', 'rzędów')} po ${m.kolumny} ${odmiana(m.kolumny, 'kropka', 'kropki', 'kropek')}`;
-    if (m.wiersze.length > 1) opis += `, w grupach ${m.wiersze.join(' i ')}`;
-    if (m.blade) opis += m.blade === 1 ? ', ostatnia kolumna pusta' : `, ${m.blade} ostatnich kolumn pustych`;
-    opis += wynikWidac ? `, razem ${rzedy * pelne}` : `, liczymy co ${pelne}`;
-    el.innerHTML = `<svg viewBox="${-M} 0 ${w + 2 * M} ${h}" role="img" aria-label="${opis}">${kropki}</svg>`;
-    el.style.flexBasis = `${h * SKALA}px`;
+    el.appendChild(rzad);
+    if (widac) { const p = document.createElement('p'); p.className = 'klocki-rownanie'; p.textContent = `${k.rownanie} = ${etap >= 2 ? k.wynik : '?'}`; el.appendChild(p); }
     el.hidden = false;
-    // Na bardzo niskim ekranie rysunek wyszedłby mniejszy niż 45%: wtedy go nie ma, zostaje sposób słowami.
-    const svg = el.firstChild;
-    requestAnimationFrame(() => { if (el.firstChild === svg && el.getBoundingClientRect().height < h * SKALA * 0.45) el.hidden = true; });
+    // Na bardzo niskim ekranie klocki by się nie zmieściły: wtedy ich nie ma, a sposób stoi słowami.
+    requestAnimationFrame(() => {
+      if (el.hidden || document.documentElement.scrollHeight <= innerHeight + 1) return;
+      el.hidden = true; pomoc = null; if (zapas) $('sposob').textContent = zapas;
+    });
   }
-  function zReszta() { const b = sesja && biezaceDzialanie(); return !!(b && b.d.typ === 'r'); }
+  /** Krok „Pomóż mi”: pokazuje wynik klocka (pochwała, gdy Maja go znała) i zadaje następne pytanie. Nie liczy się jako odpowiedź. */
+  function krokPomocy() {
+    const kr = pomoc.k.kroki[pomoc.i], ok = Number(wpisane) === kr.odp;
+    pomoc.i += 1;
+    const co = kr.pytanie.replace(/^Ile to (.*)\?$/, '$1');
+    $('sposob').textContent = `${ok ? 'Dobrze! ' : ''}${co} = ${kr.odp}. ${pomoc.k.kroki[pomoc.i].pytanie}`;
+    wpisane = ''; pokazWpisane();
+    pokazKlocki(pomoc.k, 1, $('sposob').textContent);
+    ogloś($('sposob').textContent);
+  }  function zReszta() { const b = sesja && biezaceDzialanie(); return !!(b && b.d.typ === 'r'); }
 
   function pokazWpisane() {
     $('wpisana').textContent = wpisane || '\u00a0';
@@ -254,7 +247,7 @@
     } else if (k === 'ok') {
       if (r && czesc === 'i') { if (wpisane) { czesc = 'r'; pokazWpisane(); } }
       else if (r) { if (wpisane && wpisaneR) sprawdz(false); }
-      else if (wpisane) sprawdz(false);
+      else if (wpisane) { if (pomoc && pomoc.i < pomoc.k.kroki.length - 1 && Number(wpisane) !== S.wynik(biezaceDzialanie().d)) krokPomocy(); else sprawdz(false); }
     } else if (k === 'nie-wiem') sprawdz(true);
   }
 
@@ -299,8 +292,13 @@
       $('sposob').textContent = r
         ? `${b.d.a} × ${poprawna} = ${b.d.a * poprawna}, a do ${b.d.a * poprawna + poprawnaR} zostaje ${poprawnaR}.`
         : S.sposob(b.d, b.w.odwroc);
-      pokazModel(r ? null : S.model(b.d, b.w.odwroc), true);
-      napis('klawisz-ok', 'Dalej');
+      if (!r) {
+        // Klocki ze znanych działań z wynikiem; przy dzieleniu klocki mnożenia, które je sprawdza, i zdanie „bo”.
+        const k = S.klocki(b.d, b.w.odwroc), zapas = $('sposob').textContent;
+        if (b.d.typ === 'd') $('sposob').textContent = `${b.d.p} : ${b.d.a} = ${b.d.b}, bo ${b.d.a} × ${b.d.b} = ${b.d.p}`;
+        else if (k) $('sposob').textContent = '';
+        pokazKlocki(k, 2, zapas);
+      }      napis('klawisz-ok', 'Dalej');
       tylkoDalej('sesja', true);
       sesja._poOdpowiedzi = w;
       ogloś(`${czytaj(tresc)} to ${poprawna}${r ? `, reszty ${poprawnaR}` : ''}.`);
@@ -915,10 +913,11 @@
     $('klawiatura-slupek').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawiszSlupek(b.dataset.k); });
     $('podpowiedz').addEventListener('click', () => {
       const b = biezaceDzialanie(); if (!b || tryb !== 'pytanie') return;
-      uzytoPodpowiedzi = true; $('sposob').textContent = S.sposob(b.d, b.w.odwroc, b.w.reszta); $('podpowiedz').disabled = true;
-      // Przy dzieleniu kropki zdradzałyby wynik (liczba kolumn), więc tylko przy mnożeniu.
-      pokazModel(b.d.typ === 'm' ? S.model(b.d, b.w.odwroc) : null);
-    });
+      uzytoPodpowiedzi = true; $('podpowiedz').disabled = true;
+      // Klocki ze znanych działań i pytanie o pierwszy krok („Ile to 5 × 8?”); przy dzieleniu klocki zdradzałyby wynik.
+      const k = b.d.typ === 'd' ? null : S.klocki(b.d, b.w.odwroc);
+      if (k && k.kroki.length) { pomoc = { k, i: 0 }; $('sposob').textContent = k.kroki[0].pytanie; pokazKlocki(k, 0, S.sposob(b.d, b.w.odwroc, b.w.reszta)); }
+      else $('sposob').textContent = S.sposob(b.d, b.w.odwroc, b.w.reszta);    });
     $('slupek-podpowiedz').addEventListener('click', () => {
       if (!zad || trybS !== 'pytanie') return;
       zad.podpowiedz = true;
@@ -1056,7 +1055,7 @@
 
   globalThis.Aplikacja = {
     wstecz,
-    stan: () => stan, sesja: () => sesja, tryb: () => tryb, pokazModel,
+    stan: () => stan, sesja: () => sesja, tryb: () => tryb, pokazKlocki, pomoc: () => (pomoc ? { kroki: pomoc.k.kroki, i: pomoc.i } : null),
     slupek: () => (zad ? { kroki: zad.zadanie.kroki, cur: zad.cur, dzielna: zad.zadanie.dzielna, dzielnik: zad.zadanie.dzielnik, iloraz: zad.zadanie.iloraz, reszta: zad.zadanie.reszta } : null),
     trybSlupka: () => trybS,
   };
