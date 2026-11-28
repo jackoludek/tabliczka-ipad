@@ -50,9 +50,25 @@
     return lista;
   }
 
-  /** Pula działań jednego rodzaju sesji: 'tabliczka' (100) albo 'reszta' (72). */
-  function pula(rodzaj) { return rodzaj === 'reszta' ? reszty() : wszystkie(); }
-  function zPuli(id, rodzaj) { return rodzaj === 'reszta' ? String(id).startsWith('r:') : /^[md]:/.test(String(id)); }
+  /** Przed klasówką (28.11.2026, Jacek przez rozmowę „Matma Mai”): połowa liczb parzystych od 10 do 40 (h:n, „36 : 2”),
+   *  podwojenie od 10 do 20 (p:k, „2 × 17”) i z tabliczki mnożenie przez 3, 4 i 6. Mnożenie to te same m:a:b co w „Ćwicz”,
+   *  więc postęp jest wspólny. */
+  const CZYNNIKI_KLASOWKI = [3, 4, 6];
+  function klasowka() {
+    const lista = wszystkie().filter(d => d.typ === 'm' && (CZYNNIKI_KLASOWKI.includes(d.a) || CZYNNIKI_KLASOWKI.includes(d.b)));
+    for (let n = 10; n <= 40; n += 2) lista.push({ id: `h:${n}`, typ: 'h', a: n });
+    for (let k = 10; k <= 20; k++) lista.push({ id: `p:${k}`, typ: 'p', a: k });
+    return lista;
+  }
+  let idKlasowki = null;
+
+  /** Pula działań jednego rodzaju sesji: 'tabliczka' (100), 'reszta' (72) albo 'klasowka' (48). */
+  function pula(rodzaj) { return rodzaj === 'reszta' ? reszty() : rodzaj === 'klasowka' ? klasowka() : wszystkie(); }
+  function zPuli(id, rodzaj) {
+    if (rodzaj === 'reszta') return String(id).startsWith('r:');
+    if (rodzaj === 'klasowka') { if (!idKlasowki) idKlasowki = new Set(klasowka().map(d => d.id)); return idKlasowki.has(String(id)); }
+    return /^[md]:/.test(String(id));
+  }
 
   function dzialanie(id) {
     const [typ, x, y] = String(id).split(':');
@@ -60,13 +76,17 @@
     if (typ === 'm' && n1 >= MIN && n2 <= MAX && n1 <= n2) return { id, typ, a: n1, b: n2 };
     if (typ === 'd' && n2 >= MIN && n2 <= MAX && n1 % n2 === 0 && n1 / n2 >= MIN && n1 / n2 <= MAX) return { id, typ, p: n1, a: n2, b: n1 / n2 };
     if (typ === 'r' && n1 >= MIN && n1 <= MAX && n2 >= 1 && n2 <= MAX) return { id, typ, a: n1, b: n2 };
+    if (typ === 'h' && y === undefined && n1 % 2 === 0 && n1 >= 10 && n1 <= 40) return { id, typ, a: n1 };
+    if (typ === 'p' && y === undefined && Number.isInteger(n1) && n1 >= 10 && n1 <= 20) return { id, typ, a: n1 };
     throw new Error(`Nieznane działanie: ${id}`);
   }
 
   /** Wynik: iloczyn albo iloraz. Przy dzieleniu z resztą iloraz (reszta jest we wpisie kolejki). */
-  function wynik(d) { return d.typ === 'm' ? d.a * d.b : d.b; }
+  function wynik(d) { return d.typ === 'm' ? d.a * d.b : d.typ === 'h' ? d.a / 2 : d.typ === 'p' ? 2 * d.a : d.b; }
 
   function tresc(d, odwroc, reszta) {
+    if (d.typ === 'h') return `${d.a} : 2`;
+    if (d.typ === 'p') return `2 × ${d.a}`;
     if (d.typ === 'm') return odwroc ? `${d.b} × ${d.a}` : `${d.a} × ${d.b}`;
     if (d.typ === 'r') return `${d.a * d.b + (reszta || 1)} : ${d.a}`;
     return `${d.p} : ${d.a}`;
@@ -80,6 +100,10 @@
 
   /** Przybliżona trudność na start (efekt wielkości: 6, 7, 8 trudne; 2, 5, kwadraty łatwiejsze). */
   function trudnosc(d) {
+    // Połowa: parzyste dziesiątki (20, 24, 28) łatwiej niż nieparzyste (30, 36), bo z nich wychodzi „i pół dziesiątki”.
+    if (d.typ === 'h') return d.a === 10 ? 5 : (Math.floor(d.a / 10) % 2 ? 12 : 8) + (d.a % 10 >= 6 ? 1 : 0);
+    // Podwojenie: z przeniesieniem (15–19) trudniej.
+    if (d.typ === 'p') return d.a % 10 === 0 ? 4 : d.a % 10 >= 5 ? 11 : 7;
     const x = Math.min(d.a, d.b), y = Math.max(d.a, d.b);
     let t = x + y;
     if (x === 2) t -= 6;
@@ -93,6 +117,18 @@
 
   /** Sposób na wolne albo pomylone działanie. Nie podaje wyniku wprost. */
   function sposob(d, odwroc, reszta) {
+    // Połowa i podwojenie na pieniądzach i dziesiątkach osobno, tak jak uczy Maję mama (36 zł to 30 zł i 6 zł).
+    if (d.typ === 'h') {
+      const n = d.a, j = n % 10;
+      if (j) return `${n} zł to ${n - j} zł i ${j} zł. Każde podziel na pół i dodaj.`;
+      if ((n / 10) % 2 === 0) return `Połowa z ${n / 10}, potem dopisz 0.`;
+      if (n === 10) return '10 zł po równo na dwie osoby.';
+      return `${n} zł to ${n - 10} zł i 10 zł. Każde podziel na pół i dodaj.`;
+    }
+    if (d.typ === 'p') {
+      const k = d.a, j = k % 10;
+      return j ? `${k} to ${k - j} i ${j}. Podwój każde i dodaj.` : `Podwój ${k / 10}, potem dopisz 0.`;
+    }
     if (d.typ === 'd') return `Pomyśl: ${d.a} × ? = ${d.p}`;
     if (d.typ === 'r') return `Szukaj w tabliczce ${d.a} największego wyniku, który nie przekracza ${d.a * d.b + (reszta || 1)}. Reszta to to, co zostaje.`;
     const [x, y] = odwroc ? [d.b, d.a] : [d.a, d.b];
@@ -111,7 +147,7 @@
    * blade to puste kółka z prawej: ostatnia kolumna do odjęcia przy × 9, druga połowa dziesiątki przy × 5.
    * Grupy idą za tym, co mówi sposob(). Przy reszcie bez kropek. */
   function model(d, odwroc) {
-    if (d.typ === 'r') return null;
+    if (d.typ === 'r' || d.typ === 'h' || d.typ === 'p') return null;
     if (d.typ === 'd') return { wiersze: [d.a], kolumny: d.b, blade: 0 };
     const [x, y] = odwroc ? [d.b, d.a] : [d.a, d.b];
     const maly = Math.min(x, y), duzy = Math.max(x, y);
@@ -129,7 +165,7 @@
   function doKartki(s, ile = 3) {
     const ids = [];
     for (const o of s.odpowiedzi) {
-      if (o.ok || ids.includes(o.id) || !/^[md]:/.test(String(o.id))) continue;
+      if (o.ok || ids.includes(o.id) || !/^[mdhp]:/.test(String(o.id))) continue;
       ids.push(o.id);
       if (ids.length >= ile) break;
     }
@@ -197,7 +233,29 @@
 
   /** Kolejka jednej sesji. Sprawdzian startowy, dopóki są działania niewidziane
    *  (najpierw całe mnożenie od łatwych, potem dzielenie); potem ćwiczenie z powtórkami. */
+  /** Przed klasówką: w każdej sesji 5 połówek, 3 podwojenia i 6 mnożeń przez 3, 4 i 6. W każdej grupie najwyżej połowa
+   *  to rzeczy niepewne (pomylone, potem niewidziane od łatwych), reszta to znane do powtórki, żeby trafień było dużo. */
+  function dobierzKlasowke(stan, teraz, losuj) {
+    const nowe = [], wsparcie = [];
+    for (const [typ, ile] of [['h', 5], ['p', 3], ['m', 6]]) {
+      const lista = klasowka().filter(d => d.typ === typ).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
+      const losowo = x => x.trud + losuj() * 2;
+      const pomylone = lista.filter(x => x.r && x.r.proby > 0 && x.r.pudelko === 0).sort((p, q) => losowo(p) - losowo(q));
+      const niew = lista.filter(x => !x.r || x.r.proby === 0).map(x => ({ x, k: losowo(x) })).sort((p, q) => p.k - q.k).map(a => a.x);
+      const znane = lista.filter(x => x.r && x.r.pudelko >= 1)
+        .sort((p, q) => (p.r.termin <= teraz ? 0 : 1) - (q.r.termin <= teraz ? 0 : 1) || p.r.pudelko - q.r.pudelko || p.trud - q.trud);
+      const niepewne = pomylone.slice(0, 2).concat(niew, pomylone.slice(2));
+      const n = niepewne.slice(0, Math.ceil(ile / 2));
+      const z = znane.slice(0, ile - n.length);
+      // Mało znanych (pierwsza sesja): dopełniamy niepewnymi, od łatwych.
+      nowe.push(...n, ...niepewne.slice(n.length, n.length + ile - n.length - z.length));
+      wsparcie.push(...z);
+    }
+    return { faza: 'cwiczenie', kolejka: uloz(nowe, wsparcie, 'cwiczenie', losuj) };
+  }
+
   function dobierz(stan, teraz, ust = USTAWIENIA, losuj = Math.random, rodzaj = 'tabliczka') {
+    if (rodzaj === 'klasowka') return dobierzKlasowke(stan, teraz, losuj);
     const rek = id => stan[id];
     const lista = pula(rodzaj).map(d => ({ d, r: rek(d.id), trud: trudnosc(d) }));
     const niewidziane = lista.filter(x => !x.r || x.r.proby === 0);
@@ -283,25 +341,31 @@
     return w;
   }
 
+  /** Ile łatwych pytań na koniec stoi w kolejce od miejsca od. */
+  function latweNaKoncu(s, od) { let k = 0; for (let i = s.kolejka.length - 1; i >= od && s.kolejka[i].latwy; i--) k++; return k; }
+
   /** Najpierw coś znanego na rozgrzewkę, potem nowe przekładane znanymi, a na koniec
    *  najłatwiejsze znane, żeby sesja kończyła się sukcesem. */
   function uloz(nowe, wsparcie, faza, losuj) {
-    const n = (faza === 'sprawdzian' ? nowe.slice() : tasuj(nowe, losuj));
+    // Trudność rośnie (Jacek, 28.11.2026, przez „Matma Mai”): dwa znane na rozgrzewkę, w środku nowe i słabe od łatwiejszych
+    // do trudniejszych, przełożone znanymi po równo, a na koniec 2–3 najłatwiejsze znane, żeby sesja kończyła się sukcesem.
+    const n = faza === 'sprawdzian' ? nowe.slice() : nowe.map(x => ({ x, k: x.trud + losuj() * 2 })).sort((a, b) => a.k - b.k).map(a => a.x);
     const s = tasuj(wsparcie, losuj);
-    let koniec = null;
-    if (s.length) {
-      let k = 0;
-      for (let i = 1; i < s.length; i++) if (s[i].r.pudelko > s[k].r.pudelko || (s[i].r.pudelko === s[k].r.pudelko && s[i].trud < s[k].trud)) k = i;
-      koniec = s.splice(k, 1)[0];
-    }
+    const ileNaKoniec = s.length >= 6 ? 3 : s.length >= 3 ? 2 : s.length;
+    const latwosc = x => x.r.pudelko * 100 - x.trud;
+    const koniec = s.slice().sort((a, b) => latwosc(b) - latwosc(a)).slice(0, ileNaKoniec).reverse();
+    const reszta = s.filter(x => !koniec.includes(x));
     const out = [];
-    if (s.length && n.length) out.push(wpis(s.shift(), losuj, false));
-    while (n.length || s.length) {
-      if (n.length) out.push(wpis(n.shift(), losuj, true));
-      for (let k = 0; k < 2 && s.length; k++) out.push(wpis(s.shift(), losuj, false));
-      if (!n.length) while (s.length) out.push(wpis(s.shift(), losuj, false));
-    }
-    if (koniec) { const w = wpis(koniec, losuj, false); w.koniec = true; out.push(w); }
+    for (let k = 0; k < 2 && reszta.length && n.length; k++) out.push(wpis(reszta.shift(), losuj, false));
+    const naNowe = n.length ? reszta.length / n.length : 0;
+    let polozone = 0;
+    n.forEach((x, i) => {
+      out.push(wpis(x, losuj, true));
+      const do_ = Math.round((i + 1) * naNowe);
+      while (polozone < do_ && reszta.length) { out.push(wpis(reszta.shift(), losuj, false)); polozone++; }
+    });
+    while (reszta.length) out.push(wpis(reszta.shift(), losuj, false));
+    koniec.forEach((x, i) => { const w = wpis(x, losuj, false); w.latwy = true; if (i === koniec.length - 1) w.koniec = true; out.push(w); });
     return out;
   }
 
@@ -327,7 +391,7 @@
     // Sesja nie rośnie ponad pytanWSesji + 3 przez same powtórki.
     if (!(ok && !nieWiem) && !w.powtorka && !s.ponowione.includes(w.id) && s.kolejka.length < ust.pytanWSesji + 3) {
       s.ponowione.push(w.id);
-      const gdzie = Math.max(s.i + 1, Math.min(s.i + 4, s.kolejka.length - (maLatwyKoniec(s) ? 1 : 0)));
+      const gdzie = Math.max(s.i + 1, Math.min(s.i + 4, s.kolejka.length - latweNaKoncu(s, s.i + 1)));
       const ponow = { id: w.id, odwroc: !w.odwroc, nowe: false, powtorka: true };
       if (w.reszta) ponow.reszta = w.reszta;
       s.kolejka.splice(gdzie, 0, ponow);
@@ -394,6 +458,7 @@
     }
     if (seria >= 3) zdania.push(`Najdłuższa seria: ${seria} dobrze z rzędu.`);
     if (s.faza === 'sprawdzian') zdania.push(s.rodzaj === 'reszta' ? `Sprawdzone już ${widziane} z ${lista.length} rodzin dzielenia z resztą.` : `Sprawdzone już ${widziane} ze 100 działań.`);
+    if (s.rodzaj === 'klasowka') zdania.push(`Przed klasówką przećwiczone już ${widziane} z ${lista.length} działań.`);
     if (!zdania.length) zdania.push(dobrze > 0 ? `Dobrze: ${dobrze}. Każde ćwiczenie się liczy.` : 'Dziś było trudno. Jutro pójdzie łatwiej, bo już to widziałaś.');
     return { pytan: s.odpowiedzi.length, dobrze, seria, awanse, widziane, zdania };
   }
@@ -632,7 +697,7 @@
   /** CSV dla polskiego Excela: średnik, BOM, CRLF. */
   function csv(odpowiedzi) {
     const naglowek = ['data', 'godzina', 'sesja', 'faza', 'działanie', 'rodzaj', 'poprawny wynik', 'odpowiedź', 'dobrze', 'nie wiem', 'czas ms', 'powtórka', 'podpowiedź', 'uwagi'];
-    const RODZAJ = { m: 'mnożenie', d: 'dzielenie', r: 'z resztą', s: 'słupek' };
+    const RODZAJ = { m: 'mnożenie', d: 'dzielenie', r: 'z resztą', s: 'słupek', h: 'połowa', p: 'podwojenie' };
     const wiersze = [naglowek.join(';')];
     for (const o of odpowiedzi) {
       const t = new Date(o.ts);
@@ -649,7 +714,7 @@
 
   const Silnik = {
     MIN, MAX, ODSTEPY_DNI, NAJWYZSZE, USTAWIENIA,
-    wszystkie, reszty, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, model, doKartki,
+    wszystkie, reszty, klasowka, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, model, doKartki,
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,

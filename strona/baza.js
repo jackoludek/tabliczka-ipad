@@ -18,8 +18,8 @@
       slupek: { poziom: 1, gladkich: 0, zadan: 0 },
       ustawienia: {
         // Imię wpisują rodzice w aplikacji; strona jest publiczna, więc domyślnie bez imienia.
-        imie: '', punktyZaSesje: 10, sesjiDziennie: 2, celPunkty: 200, celOpis: '800 Robuxów', pin: '',
-        moduly: { reszta: 'auto', slupek: 'auto' }, zadanSlupka: 3,
+        imie: '', punktyZaSesje: 10, sesjiDziennie: 3, celPunkty: 300, celOpis: '400 Robuxów', pin: '', sloik2: true,
+        moduly: { reszta: 'auto', slupek: 'auto', klasowka: 'tak' }, zadanSlupka: 3,
       },
     };
   }
@@ -31,6 +31,13 @@
         const d = domyslne();
         const u = { ...d.ustawienia, ...(s.ustawienia || {}) };
         u.moduly = { ...d.ustawienia.moduly, ...((s.ustawienia && s.ustawienia.moduly) || {}) };
+        // Słoik od 28.11.2026 (Jacek, przez Matma Mai): 3 sesje dziennie z punktami, 400 Robuxów za 300 punktów.
+        // Raz zmienia tylko dawne wartości domyślne, a własne ustawienia rodziców zostawia. Uzbierane punkty zostają.
+        if (!(s.ustawienia && s.ustawienia.sloik2)) {
+          if (u.sesjiDziennie === 2) u.sesjiDziennie = 3;
+          if (u.celPunkty === 200 && /800/.test(String(u.celOpis))) { u.celPunkty = 300; u.celOpis = '400 Robuxów'; }
+          u.sloik2 = true;
+        }
         return { ...d, ...s, sloik: { ...d.sloik, ...(s.sloik || {}) }, slupek: { ...d.slupek, ...(s.slupek || {}) }, ustawienia: u };
       }
     } catch (e) { /* uszkodzony zapis: zaczynamy od nowa, stary zostaje pod kluczem kopii */

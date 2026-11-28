@@ -156,6 +156,9 @@ h2 { font-size: var(--t-tresc); font-weight: 600; margin: 24px 0 8px; }
 .model svg { display: block; width: 100%; height: 100%; }
 .model .k { fill: var(--akcent); }
 .model .b { fill: none; stroke: var(--drugi); stroke-width: 1.5; }
+/* Podpisy kropek: liczba nad rzędem i sumy z boku w kolorze drugim, ostatnia (wynik) pogrubiona w kolorze tekstu. */
+.model text { font-family: inherit; font-weight: 600; font-variant-numeric: tabular-nums; fill: var(--drugi); }
+.model text.w { fill: var(--tekst); font-weight: 700; }
 
 /* Dzielenie z resztą: dwie części odpowiedzi */
 .odpowiedz-wiersz { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 12px; }
@@ -246,6 +249,8 @@ select.pole { appearance: none; -webkit-appearance: none; background-image: line
 .wiersz-pola .pole { flex: 1 1 140px; }
 .etykieta-w-rzedzie { margin: 0; flex: 0 0 auto; }
 .wiersz-pola .pole-liczba { flex: 0 0 96px; }
+.wiersz-pola .pole-krotkie { flex: 0 1 auto; width: auto; }
+.od-nowa { margin-top: 16px; }
 .formularz > .wiersz-pola { margin-top: 16px; }
 /* Pole pod swoją etykietą stoi 8 px niżej, jak każde inne pole (w grupie ciaśniej). */
 .formularz > .pole-etykieta + .wiersz-pola { margin-top: 0; }

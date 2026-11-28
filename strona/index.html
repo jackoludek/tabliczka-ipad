@@ -33,6 +33,10 @@
       <span class="kafel-tytul">Ćwicz</span>
       <span class="kafel-opis" id="cwicz-opis"></span>
     </button>
+    <button class="wz-przycisk kafel" data-id="klasowka" id="przycisk-klasowka" type="button">
+      <span class="kafel-tytul">Przed klasówką</span>
+      <span class="kafel-opis">Połowa do 40, podwojenie i × 3, 4, 6</span>
+    </button>
     <button class="wz-przycisk kafel" data-id="reszta" id="przycisk-reszta" type="button" hidden>
       <span class="kafel-tytul">Z resztą</span>
       <span class="kafel-opis" id="reszta-opis">Na przykład 47 : 5 = 9 r. 2</span>
@@ -267,11 +271,17 @@
       </div>
       <p class="drugi" id="pin-info" aria-live="polite"></p>
     </div>
-    <h2>Kolejność</h2>
+    <h2>Ekran dziecka</h2>
     <p class="drugi">Kafelki i zakładki: przytrzymaj i przeciągnij.</p>
-    <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="przywroc-kolejnosc"><span class="t">Przywróć kolejność</span></button></div>
-    <h2>Od nowa</h2>
-    <p class="drugi">Kasuje odpowiedzi, słoik i ustawienia.</p>
+    <div class="wiersz-pola przyciski-blisko">
+      <label class="tylko-czytnik" for="modul-klasowka">Kafelek „Przed klasówką”</label>
+      <select class="pole pole-krotkie" id="modul-klasowka">
+        <option value="tak">Klasówka: widać</option>
+        <option value="nie">Klasówka: schowana</option>
+      </select>
+      <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="przywroc-kolejnosc"><span class="t">Przywróć kolejność</span></button>
+    </div>
+    <p class="drugi od-nowa">Od nowa: kasuje odpowiedzi, słoik i ustawienia.</p>
     <div class="przyciski przyciski-lewo przyciski-blisko">
       <button class="wz-przycisk przycisk przycisk-drugi przycisk-niszczy" type="button" id="wyczysc"><span class="t">Wyczyść wszystko</span></button>
       <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="cofnij-wyczyszczenie" aria-label="Cofnij wyczyszczenie"><span class="t">Cofnij</span></button>
