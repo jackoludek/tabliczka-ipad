@@ -3,7 +3,7 @@
   "short_name": "Tabliczka",
   "description": "Mnożenie i dzielenie w krótkich sesjach, bez pośpiechu.",
   "lang": "pl",
-  "start_url": "./",
+
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

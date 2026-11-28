@@ -7,6 +7,9 @@
   const DOBRZE = ['Dobrze!', 'Tak!', 'Świetnie!', 'Zgadza się!', 'Super!'];
 
   let stan = B.wczytajStan();
+  // Wspólne postępy: zmiana ustawień dostaje czas (ustawieniaKiedy), żeby na innych urządzeniach wygrała nowsza.
+  function kluczUst(s) { return S.kanoniczny(S.doWysylki({ ustawienia: s.ustawienia }).ustawienia); }
+  let ostatnieUst = kluczUst(stan);
   let sesja = null, stanPrzed = null;
   let wpisane = '', tryb = 'pytanie', startPytania = 0, numerPytania = 0, uzytoPodpowiedzi = false, czekaDalej = null;
   // Dzielenie z resztą: dwie części odpowiedzi, iloraz ('i') i reszta ('r').
@@ -22,6 +25,7 @@
     if (nazwa === 'start' && przeladujNaStarcie) { przeladujNaStarcie = false; location.reload(); return; }
     for (const e of EKRANY) $(e).hidden = e !== nazwa;
     document.body.dataset.ekran = nazwa;
+    if (nazwa === 'start' && globalThis.Wspolne) setTimeout(() => Wspolne.synchronizuj(), 0);
     const cel = $(nazwa).querySelector('h1, .dzialanie, .slupek-pytanie');
     if (cel) setTimeout(() => cel.focus({ preventScroll: true }), 0);
     window.scrollTo(0, 0);
@@ -35,7 +39,26 @@
   const zmianaPkt = x => `${x.zmiana > 0 ? '+' : '−'}${Math.abs(x.zmiana)}`;
 
   function zapisz() {
+    const u = kluczUst(stan);
+    if (u !== ostatnieUst) { stan.ustawieniaKiedy = Date.now(); ostatnieUst = u; }
     if (!B.zapiszStan(stan)) ogloś('Brakuje miejsca na zapis. Zwolnij trochę miejsca w urządzeniu.');
+  }
+
+  /** Kopia z innego urządzenia połączona ze stanem (Silnik.scalStany). Ten sam obiekt stanu, więc Ctrl+Z dalej działa. */
+  function zastapStan(m) {
+    for (const k of Object.keys(stan)) if (!(k in m)) delete stan[k];
+    Object.assign(stan, m);
+    ostatnieUst = kluczUst(stan); zapisz();
+    const e = document.body.dataset.ekran;
+    if (e === 'start') odswiezStart(); else if (e === 'sloik') pokazSloik();
+  }
+  /** „Wyczyść wszystko” przechodzi na inne urządzenia, a jego cofnięcie oddaje im dane (pole czystosc). */
+  function nowyStan(s, wyczyszczony) {
+    stan = s; ostatnieUst = kluczUst(stan);
+    const t = Date.now();
+    stan.czystosc = wyczyszczony ? { od: t, kiedy: t } : { od: (stan.czystosc && stan.czystosc.od) || 0, kiedy: t };
+    if (wyczyszczony) stan.ustawieniaKiedy = t;
+    zapisz();
   }
 
   // Bez okienek z pytaniami (reguła Jacka z 12.10.2026): program robi, o co poproszono, a wymianę
@@ -423,6 +446,7 @@
     if (stan.sesje.length > 500) stan.sesje = stan.sesje.slice(-500);
     const zdPremii = dodajPremie(teraz);
     zapisz();
+    if (globalThis.Wspolne) Wspolne.synchronizuj();
     $('koniec-tytul').textContent = pod.dobrze > 0 ? 'Brawo!' : 'Koniec na dziś';
     const z = $('koniec-zdania'); z.textContent = '';
     for (const t of pod.zdania.concat(zdPremii)) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
@@ -603,6 +627,7 @@
     stan.sesje.push({ id: s.id, rodzaj: 'slupek', start: s.start, koniec: teraz, faza: 'slupek', pytan: s.odpowiedzi.length, dobrze: bez, punkty: pkt.punkty });
     const zdPremii = dodajPremie(teraz);
     zapisz();
+    if (globalThis.Wspolne) Wspolne.synchronizuj();
     $('koniec-tytul').textContent = 'Brawo!';
     const zd = [`Zadań w słupku: ${s.odpowiedzi.length}.`];
     if (bez > 0) zd.push(bez === s.odpowiedzi.length ? 'Wszystkie bez jednej pomyłki.' : `Bez jednej pomyłki: ${bez}.`);
@@ -864,7 +889,18 @@
   function wybierzZakladke(id) {
     for (const b of $('zakladki').children) b.setAttribute('aria-selected', String(b.dataset.id === id));
     for (const p of document.querySelectorAll('.panel')) p.hidden = p.id !== `panel-${id}`;
-    if (id === 'dane') panelUstawien();
+    if (id === 'dane') { panelUstawien(); panelWspolnych(); }
+  }
+
+  /** Wspólne postępy w zakładce Dane: jedno zdanie o stanie i link dla innego urządzenia. Na stronie bez linku z kanałem
+   *  ich nie widać; w aplikacji bez kanału (iPad) jest pole na link z innego urządzenia. */
+  function panelWspolnych() {
+    const W = globalThis.Wspolne; if (!W) return;
+    const k = W.kanal();
+    $('wspolne').hidden = !k && !NATYWNA;
+    $('wspolne-stan').textContent = k ? W.opisStanu() : 'Postępy są tylko na tym urządzeniu. Wklej link z innego, żeby były wspólne.';
+    $('wspolne-polacz').hidden = !!k;
+    $('wspolne-rzad').hidden = !k;
   }
 
   /** Stan słoika w widoku rodziców. Przycisk, który teraz nic nie zrobi, jest przygaszony, a nie schowany. */
@@ -925,9 +961,11 @@
   function usunWpis(w) {
     const h = stan.sloik.historia, i = h.lastIndexOf(w);
     if (i < 0 || stan.sloik.punkty - w.zmiana < 0) return false;
-    h.splice(i, 1); stan.sloik.punkty -= w.zmiana;
+    h.splice(i, 1); stan.sloik.punkty -= w.zmiana; pochowaj(w);
     zapisz(); panelSloika(); return true;
   }
+  /** Wpis cofnięty tutaj znika też na innych urządzeniach (wspólne postępy). */
+  function pochowaj(w) { stan.sloik.usuniete = (stan.sloik.usuniete || []).concat([S.kluczWpisu(w)]).slice(-300); }
 
   // Wymiana bez pytania. Przed celem wymienia to, co jest; ostatnią wymianę cofa „Cofnij wymianę” albo Ctrl+Z.
   function wymien() {
@@ -935,13 +973,15 @@
     if (ile <= 0) return;
     const wpis = { ts: Date.now(), zmiana: -ile, powod: 'wymiana', opis: `wymiana na: ${u.celOpis}` };
     dodajWpis(wpis);
-    krok('wymiana na nagrodę', () => usunWpis(wpis), () => dodajWpis(wpis));
+    // Ponowienie to nowy wpis (nowy czas), bo cofnięty zostaje cofnięty na wszystkich urządzeniach.
+    let w = wpis;
+    krok('wymiana na nagrodę', () => usunWpis(w), () => dodajWpis(w = { ...w, ts: Date.now() }));
   }
 
   function cofnijWymiane() {
     const h = stan.sloik.historia, ost = h[h.length - 1];
     if (!ost || ost.powod !== 'wymiana') return;
-    h.pop(); stan.sloik.punkty -= ost.zmiana;
+    h.pop(); stan.sloik.punkty -= ost.zmiana; pochowaj(ost);
     zapisz(); panelSloika();
   }
 
@@ -951,7 +991,8 @@
     const opis = $('u-bonus-opis').value.trim().slice(0, 40);
     const wpis = { ts: Date.now(), zmiana: n, powod: 'bonus', opis };
     dodajWpis(wpis);
-    krok('bonus', () => usunWpis(wpis), () => dodajWpis(wpis));
+    let w = wpis;
+    krok('bonus', () => usunWpis(w), () => dodajWpis(w = { ...w, ts: Date.now() }));
     cofnijNaChwile();
     $('u-bonus').value = ''; $('u-bonus-opis').value = ''; powiedz('bonus-info', '');
   }
@@ -1036,15 +1077,15 @@
   // Kasowanie bez pytania: dane idą najpierw do kopii, a „Cofnij wyczyszczenie” albo Ctrl+Z je przywraca.
   async function wyczysc() {
     if (!(await B.wyczysc())) { powiedz('dane-info', 'Nie udało się zrobić kopii, więc nic nie zostało skasowane.', true); return; }
-    stan = B.wczytajStan();
+    nowyStan(B.wczytajStan(), true);
     await pokazRodzicow(); wybierzZakladke('dane');
-    const naNowo = async ok => { if (!ok) return false; stan = B.wczytajStan(); await pokazRodzicow(); wybierzZakladke('dane'); return true; };
-    krok('wyczyszczenie', async () => naNowo(await B.cofnijWyczyszczenie()), async () => naNowo(await B.wyczysc()), true);
+    const naNowo = async (ok, wyczyszczony) => { if (!ok) return false; nowyStan(B.wczytajStan(), wyczyszczony); await pokazRodzicow(); wybierzZakladke('dane'); return true; };
+    krok('wyczyszczenie', async () => naNowo(await B.cofnijWyczyszczenie(), false), async () => naNowo(await B.wyczysc(), true), true);
   }
 
   async function cofnijWyczyszczenie() {
     if (!(await B.cofnijWyczyszczenie())) { powiedz('dane-info', 'Kopii już nie ma.', true); panelUstawien(); return; }
-    stan = B.wczytajStan();
+    nowyStan(B.wczytajStan(), false);
     await pokazRodzicow(); wybierzZakladke('dane');
   }
 
@@ -1166,6 +1207,22 @@
       const uloz = o => () => { for (const [n, l] of Object.entries(o)) kolejnosci[n].ustaw(l); return true; };
       krok('przywrócenie kolejności', uloz(przed), uloz(teraz()));
     });
+    $('wspolne-link').addEventListener('click', async () => {
+      const l = globalThis.Wspolne && Wspolne.link(); if (!l) return;
+      if (navigator.share && !NATYWNA) {
+        try { await navigator.share({ title: 'Tabliczka', url: l }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(l); powiedz('wspolne-info', 'Link skopiowany. Otwórz go na drugim urządzeniu.'); return; } catch (e) { /* bez schowka */ }
+      $('wspolne-info').textContent = l; // do skopiowania palcem
+    });
+    $('wspolne-ok').addEventListener('click', () => {
+      if (!globalThis.Wspolne) return;
+      if (!Wspolne.ustawKanal($('wspolne-kod').value)) { powiedz('wspolne-info', 'To nie jest link Tabliczki. Skopiuj go jeszcze raz.', true); return; }
+      $('wspolne-kod').value = ''; panelWspolnych(); Wspolne.synchronizuj();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && document.body.dataset.ekran === 'start' && globalThis.Wspolne) Wspolne.synchronizuj();
+    });
     $('wyczysc').addEventListener('click', wyczysc);
     $('cofnij-wyczyszczenie').addEventListener('click', cofnijWyczyszczenie);
 
@@ -1198,6 +1255,10 @@
 
   function start() {
     podepnij();
+    if (globalThis.Wspolne) {
+      Wspolne.podlacz({ stan: () => stan, zastap: zastapStan, moznaTeraz: () => ['start', 'sloik'].includes(document.body.dataset.ekran),
+        poSynchronizacji: () => { if (document.body.dataset.ekran === 'rodzice') panelWspolnych(); } });
+    }
     odswiezStart();
     pokaz('start');
     B.utrwal();

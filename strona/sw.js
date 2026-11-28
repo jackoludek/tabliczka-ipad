@@ -4,7 +4,7 @@
  * (GitHub Pages trzyma pliki 10 minut), ale pyta tylko, czy plik się zmienił. */
 const WERSJA = 'tabliczka-2'; // podbija opublikuj.ps1 sumą plików
 const LIMIT_MS = 3500;
-const PLIKI = ['./', 'index.html', 'jezyk.css', 'styl.css', 'silnik.js', 'baza.js', 'przestawiane.js', 'jezyk.js', 'app.js',
+const PLIKI = ['./', 'index.html', 'jezyk.css', 'styl.css', 'silnik.js', 'baza.js', 'kanal.js', 'wspolne.js', 'przestawiane.js', 'jezyk.js', 'app.js',
   'manifest.webmanifest', 'ikona.svg', 'ikona-180.png', 'ikona-192.png', 'ikona-512.png', 'ikona-maskowalna.png', 'inter.woff2'];
 self.addEventListener('install', ev => {
   ev.waitUntil(caches.open(WERSJA).then(c => c.addAll(PLIKI.map(p => new Request(p, { cache: 'reload' })))).then(() => self.skipWaiting()));

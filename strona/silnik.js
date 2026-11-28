@@ -322,6 +322,7 @@
     const dzien = kluczDnia(teraz);
     if (r.proby === 0) { r.pierwszaOk = !!ok; r.pierwszaTs = teraz; } // co umiała, zanim zaczęła ćwiczyć
     r.proby += 1;
+    r.ostatnio = teraz; // wspólne postępy: z dwóch urządzeń wygrywa rekord z nowszą odpowiedzią
     if (ok) r.dobrze += 1;
     r.historia.push({ ok: !!ok, ms: Math.max(0, Math.round(ms)), dzien });
     if (r.historia.length > 8) r.historia = r.historia.slice(-8);
@@ -967,6 +968,132 @@
     return st;
   }
 
+  // --- Wspólne postępy na kilku urządzeniach ---------------------------------------------------
+  // Każde urządzenie trzyma cały stan i łączy go z kopiami z innych (Jacek przez „Matma Mai”, 28.11.2026: telefon Mai,
+  // telefon Jacka, iPhone Kasi). Łączenie nie zależy od kolejności, a powtórzone niczego nie zmienia, więc ta sama
+  // kopia może przyjść kilka razy i różnymi drogami. Ćwiczenie przy dorosłym to ustawienie urządzenia i nie przechodzi.
+  const LOKALNE_USTAWIENIA = ['przyDoroslym'];
+
+  /** JSON z kluczami po kolei: ta sama treść daje zawsze ten sam napis. */
+  function kanoniczny(v) {
+    if (Array.isArray(v)) return `[${v.map(kanoniczny).join(',')}]`;
+    if (v && typeof v === 'object') return `{${Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => `${JSON.stringify(k)}:${kanoniczny(v[k])}`).join(',')}}`;
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  /** Skrót treści (FNV-1a, dwa razy po 32 bity): ten sam stan daje ten sam skrót na każdym urządzeniu. */
+  function skrot(tekst) {
+    let a = 0x811c9dc5, b = 0x9747b28c;
+    for (let i = 0; i < tekst.length; i++) { const c = tekst.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519); }
+    return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+  }
+  /** Część stanu, która idzie do innych urządzeń: bez ustawień tego urządzenia. */
+  function doWysylki(stan) {
+    const s = JSON.parse(JSON.stringify(stan || {}));
+    if (s.ustawienia) for (const k of LOKALNE_USTAWIENIA) delete s.ustawienia[k];
+    return s;
+  }
+  function skrotStanu(stan) { return skrot(kanoniczny(doWysylki(stan))); }
+  /** Ostatnia rzecz zrobiona w tym stanie: koniec sesji albo wpis w słoiku. */
+  function ostatniaAktywnosc(s) {
+    let t = 0;
+    for (const x of (s && s.sesje) || []) t = Math.max(t, x.koniec || x.start || 0);
+    for (const x of (s && s.sloik && s.sloik.historia) || []) t = Math.max(t, x.ts || 0);
+    return t;
+  }
+  /** Czy jest co przekazać: świeże urządzenie bez ćwiczeń i bez zmian niczego nie wysyła. */
+  function maTresc(s) {
+    return !!s && (Object.keys(s.dzialania || {}).length > 0 || (s.sesje || []).length > 0 || ((s.sloik || {}).historia || []).length > 0
+      || ((s.czystosc || {}).kiedy || 0) > 0 || (s.ustawieniaKiedy || 0) > 0);
+  }
+  /** Klucz wpisu w słoiku. Ta sama premia przyznana na dwóch urządzeniach to jeden wpis. */
+  function kluczWpisu(w) {
+    if (w.powod === 'premia') return `premia|${w.opis || ''}|${/dni z rzędu/.test(w.opis || '') ? kluczDnia(w.ts) : ''}`;
+    return `${w.ts}|${w.zmiana}|${w.powod}|${w.opis || ''}`;
+  }
+  /** Z dwóch rzeczy ta, która wygrywa według kolejnych miar; przy remisie rozstrzyga treść, więc kolejność nie gra roli. */
+  function lepsze(a, b, ...miary) {
+    for (const m of miary) { const d = m(a) - m(b); if (d) return d > 0 ? a : b; }
+    return kanoniczny(a) >= kanoniczny(b) ? a : b;
+  }
+  const czasRekordu = r => (r && (r.ostatnio || r.pierwszaTs)) || 0;
+  const unia = (x, y) => Array.from(new Set([...(x || []), ...(y || [])]));
+
+  /** Łączy dwa stany: działanie z nowszą odpowiedzią, sesje i wpisy w słoiku razem (punkty to ich suma), ustawienia
+   *  i „Wyczyść wszystko” z nowszej zmiany. Wpis cofnięty na jednym urządzeniu (Ctrl+Z) znika na wszystkich.
+   *  Ustawienia tego urządzenia zostają z pierwszego stanu. */
+  function scalStany(a0, b0) {
+    if (!b0 || (b0.wersja !== undefined && b0.wersja !== 1)) return a0;
+    if (!a0) return b0;
+    const pusta = { od: 0, kiedy: 0 };
+    const cz = lepsze(a0.czystosc || pusta, b0.czystosc || pusta, c => c.kiedy || 0);
+    const od = cz.od || 0;
+    // Strona, która nie widziała ostatniego „Wyczyść wszystko”, traci wszystko sprzed niego.
+    const oczysc = s => {
+      if (!od || ((s.czystosc || pusta).kiedy || 0) >= (cz.kiedy || 0)) return s;
+      const sl = s.sloik || {};
+      return { ...s, dzialania: Object.fromEntries(Object.entries(s.dzialania || {}).filter(([, r]) => czasRekordu(r) >= od)),
+        sesje: (s.sesje || []).filter(x => (x.start || 0) >= od), kartki: (s.kartki || []).filter(k => (k.ts || 0) >= od),
+        sloik: { punkty: 0, historia: (sl.historia || []).filter(w => (w.ts || 0) >= od), usuniete: sl.usuniete || [] },
+        slupek: { poziom: 1, gladkich: 0, zadan: 0, historia: ((s.slupek || {}).historia || []).filter(h => (h.ts || 0) >= od) },
+        pomoce: { rodziny: {}, czeka: [] }, zestaw: [], zestawRunda: 0 };
+    };
+    const A = oczysc(a0), B = oczysc(b0);
+    const W = lepsze(A, B, ostatniaAktywnosc, s => Object.keys(s.dzialania || {}).length);
+
+    const dzialania = {};
+    for (const id of unia(Object.keys(A.dzialania || {}), Object.keys(B.dzialania || {})).sort()) {
+      const x = (A.dzialania || {})[id], y = (B.dzialania || {})[id];
+      dzialania[id] = !x ? y : !y ? x : lepsze(x, y, r => r.ostatnio || 0, r => r.proby || 0, r => r.pudelko || 0);
+    }
+
+    const sa = A.sloik || {}, sb = B.sloik || {};
+    const usuniete = unia(sa.usuniete, sb.usuniete).sort().slice(-300), precz = new Set(usuniete);
+    const wpisy = new Map();
+    for (const w of (sa.historia || []).concat(sb.historia || [])) {
+      const k = kluczWpisu(w), byl = wpisy.get(k);
+      if (!byl || (w.ts || 0) < (byl.ts || 0)) wpisy.set(k, w);
+    }
+    const historia = Array.from(wpisy).filter(([k]) => !precz.has(k)).sort((x, y) => (x[1].ts || 0) - (y[1].ts || 0) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(x => x[1]);
+    const sloik = { punkty: Math.max(0, historia.reduce((s, w) => s + (Number(w.zmiana) || 0), 0)), historia };
+    if (usuniete.length) sloik.usuniete = usuniete;
+    const najw = k => { const v = [sa[k], sb[k]].filter(x => typeof x === 'number'); return v.length ? Math.max(...v) : undefined; };
+    if (najw('progPewnych') !== undefined) sloik.progPewnych = najw('progPewnych');
+    if (najw('seriaDzien') !== undefined) sloik.seriaDzien = najw('seriaDzien');
+
+    const ses = new Map();
+    for (const x of (A.sesje || []).concat(B.sesje || [])) { const byl = ses.get(x.id); if (!byl || lepsze(x, byl, s => s.koniec || 0) === x) ses.set(x.id, x); }
+    const sesje = Array.from(ses.values()).sort((x, y) => (x.start || 0) - (y.start || 0) || (String(x.id) < String(y.id) ? -1 : 1)).slice(-500);
+
+    const pa = A.slupek || {}, pb = B.slupek || {}, ostSl = s => Math.max(0, ...((s.historia || []).map(h => h.ts || 0)));
+    const sw = lepsze(pa, pb, ostSl, s => s.zadan || 0), hs = new Map();
+    for (const h of (pa.historia || []).concat(pb.historia || [])) { const k = `${h.ts}|${h.tresc}`; if (!hs.has(k)) hs.set(k, h); }
+    const slupek = { ...sw, historia: Array.from(hs.values()).sort((x, y) => (x.ts || 0) - (y.ts || 0) || (String(x.tresc) < String(y.tresc) ? -1 : 1)).slice(-20) };
+    if (!slupek.historia.length && !sw.historia) delete slupek.historia;
+
+    const ka = new Map();
+    for (const k of (A.kartki || []).concat(B.kartki || [])) { const byl = ka.get(k.ts); ka.set(k.ts, !byl ? k : lepsze(byl, k, x => (x.dobrze === null || x.dobrze === undefined ? 0 : 1))); }
+    const kartki = Array.from(ka.values()).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(-20);
+
+    // Podpowiedzi z urządzenia, na którym ćwiczyła ostatnio, a „Nie lubię tej” z każdego.
+    const pw = JSON.parse(JSON.stringify(W.pomoce || { rodziny: {}, czeka: [] }));
+    pw.rodziny = pw.rodziny || {}; pw.czeka = pw.czeka || [];
+    for (const s of [A, B]) for (const [f, r] of Object.entries((s.pomoce && s.pomoce.rodziny) || {})) {
+      if (!(r.wylaczone || []).length) continue;
+      const cel = pw.rodziny[f] = pw.rodziny[f] || {};
+      cel.wylaczone = unia(cel.wylaczone, r.wylaczone).sort();
+    }
+
+    const U = lepsze(A, B, s => s.ustawieniaKiedy || 0, ostatniaAktywnosc);
+    const ustawienia = JSON.parse(JSON.stringify(U.ustawienia || W.ustawienia || {}));
+    for (const k of LOKALNE_USTAWIENIA) { if (a0.ustawienia && k in a0.ustawienia) ustawienia[k] = a0.ustawienia[k]; else delete ustawienia[k]; }
+
+    const wynik = { ...W, wersja: 1, dzialania, sloik, sesje, slupek, kartki, pomoce: pw, zestaw: (W.zestaw || []).slice(), zestawRunda: Math.max(A.zestawRunda || 0, B.zestawRunda || 0), ustawienia };
+    const uk = Math.max(A.ustawieniaKiedy || 0, B.ustawieniaKiedy || 0);
+    if (uk) wynik.ustawieniaKiedy = uk; else delete wynik.ustawieniaKiedy;
+    if (cz.kiedy) wynik.czystosc = { od: cz.od || 0, kiedy: cz.kiedy }; else delete wynik.czystosc;
+    return wynik;
+  }
+
   // --- Eksport do Excela -------------------------------------------------------------------
 
   function dwa(n) { return String(n).padStart(2, '0'); }
@@ -1003,6 +1130,7 @@
     podpowiedzi, rodzinaPomocy, kolejnoscPomocy, wylaczPomoc, pomocPomogla, pomocPoOdpowiedzi, liczby, csv,
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,
+    LOKALNE_USTAWIENIA, kanoniczny, skrot, doWysylki, skrotStanu, ostatniaAktywnosc, maTresc, kluczWpisu, scalStany,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Silnik;
   else globalThis.Silnik = Silnik;

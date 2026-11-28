@@ -307,6 +307,16 @@
       </select>
     </div>
     <p class="drugi" id="dorosly-info" hidden>Ćwiczenie przy dorosłym działa z PIN-em: najpierw ustaw PIN.</p>
+    <div id="wspolne" hidden>
+      <p class="drugi" id="wspolne-stan"></p>
+      <div class="wiersz-pola" id="wspolne-polacz" hidden>
+        <label class="tylko-czytnik" for="wspolne-kod">Link z innego urządzenia</label>
+        <input class="pole" id="wspolne-kod" autocomplete="off" spellcheck="false" placeholder="Link z innego urządzenia">
+        <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="wspolne-ok"><span class="t">Połącz</span></button>
+      </div>
+      <div class="przyciski przyciski-lewo przyciski-blisko" id="wspolne-rzad"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="wspolne-link"><span class="t">Link dla innego urządzenia</span></button></div>
+      <p class="drugi" id="wspolne-info" aria-live="polite"></p>
+    </div>
     <p class="drugi">Kafelki i zakładki: przytrzymaj i przeciągnij.</p>
     <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="przywroc-kolejnosc"><span class="t">Przywróć kolejność</span></button></div>
     <p class="drugi od-nowa">Od nowa: kasuje odpowiedzi, słoik i ustawienia.</p>
@@ -338,6 +348,8 @@
 
 <script src="silnik.js"></script>
 <script src="baza.js"></script>
+<script src="kanal.js"></script>
+<script src="wspolne.js"></script>
 <script src="przestawiane.js"></script>
 <script src="jezyk.js"></script>
 <script src="app.js"></script>
