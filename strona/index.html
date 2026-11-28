@@ -74,6 +74,7 @@
     <p class="informacja" id="informacja"></p>
     <p class="sposob" id="sposob"></p>
     <div class="klocki" id="klocki" aria-live="polite" hidden></div>
+    <button class="wz-przycisk cichy nie-lubie" id="nie-lubie" type="button" hidden><span class="t">Nie lubię tej</span></button>
   </section>
   <div class="klawiatura" id="klawiatura" aria-label="Klawiatura">
     <button class="wz-przycisk" type="button" data-k="1"><span class="t">1</span></button><button class="wz-przycisk" type="button" data-k="2"><span class="t">2</span></button><button class="wz-przycisk" type="button" data-k="3"><span class="t">3</span></button>
@@ -234,7 +235,7 @@
     </div>
     <p class="drugi" id="eksport-info" aria-live="polite"></p>
     <h2>Na papierze</h2>
-    <p class="drugi">A4 z działaniami, które teraz ćwiczy, na drugiej stronie odpowiedzi.</p>
+    <p class="drugi">A4: najpierw „Zakryj, napisz, sprawdź” z działaniami, które teraz ćwiczy, potem te same bez podglądu.</p>
     <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="kartka-drukuj"><span class="t">Kartka do wydruku</span></button></div>
     <div class="wiersz-pola przyciski-blisko" id="kartka-wynik" hidden>
       <label class="pole-etykieta etykieta-w-rzedzie" for="kartka-dobrze" id="kartka-etykieta">Dobrze na kartce</label>
@@ -310,15 +311,17 @@
 <!-- Kartka do wydruku: widać ją tylko na papierze (@media print w styl.css). -->
 <section class="druk" id="druk" aria-hidden="true">
   <div class="druk-strona">
-    <h1>Tabliczka na kartce</h1>
+    <h1>Zakryj, napisz, sprawdź</h1>
+    <ol><li>Przeczytaj działanie z wynikiem i sposób.</li><li>Zagnij kartkę po przerywanej linii, żeby lewa część była schowana.</li><li>Napisz działanie z wynikiem z pamięci.</li><li>Odegnij i sprawdź. Źle? Skreśl i napisz jeszcze raz obok.</li></ol>
+    <p class="zagnij">zaginasz tutaj ↓</p>
+    <table class="ccc"><thead><tr><th>Popatrz</th><th>Napisz z pamięci</th><th>Jeszcze raz</th></tr></thead><tbody id="druk-wzory"></tbody></table>
+  </div>
+  <div class="druk-strona druk-strona-2">
+    <h1>Teraz bez podglądu</h1>
     <p>Pisz wynik na kresce. Bez pośpiechu i bez kalkulatora.</p>
     <p class="druk-linia"><span>Imię</span><span>Data</span></p>
     <div class="druk-blok"><div class="druk-siatka" id="druk-zadania"></div></div>
-  </div>
-  <div class="druk-strona druk-odpowiedzi">
-    <h1>Odpowiedzi dla rodzica</h1>
-    <p id="druk-klucz-opis"></p>
-    <div class="druk-blok"><div class="druk-siatka" id="druk-klucz"></div></div>
+    <p class="druk-klucz" id="druk-klucz"></p>
   </div>
 </section>
 

@@ -163,6 +163,11 @@ h2 { font-size: var(--t-tresc); font-weight: 600; margin: 24px 0 8px; }
 .klocek-minus { border-style: dashed; background: transparent; }
 .klocek-tekst { font-size: var(--t-drugi); font-weight: 600; }
 .klocek-wynik { font-size: var(--t-tresc); font-weight: 700; }
+.klocek-pusty { min-width: 24px; padding: 8px 2px; background: transparent; }
+.klocki-podpis { margin: 0 0 4px; font-size: var(--t-drugi); color: var(--drugi); }
+/* „Nie lubię tej”: cichy przycisk pod podpowiedzią, tylko gdy podpowiedź stoi. */
+.nie-lubie { margin-top: 8px; font-size: var(--t-drugi); }
+.nie-lubie[hidden] { display: none; }
 .klocki-rownanie { margin: 8px 0 0; font-size: var(--t-tresc); font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Dzielenie z resztą: dwie części odpowiedzi */
 .odpowiedz-wiersz { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-top: 12px; }
@@ -359,7 +364,18 @@ h1, h2 { text-wrap: balance; }
   .druk .poz { font-size: 22px; font-variant-numeric: tabular-nums; padding: 10px 0 16px; white-space: nowrap; color: #1d1d1f; }
   .druk .poz b { display: inline-block; min-width: 54px; border-bottom: 1.5px solid #1d1d1f; text-align: center; font-weight: 600; color: #0040dd; }
   .druk .poz.slabe { font-weight: 700; }
-  .druk-odpowiedzi { break-before: page; }
+  .druk-strona-2 { break-before: page; }
+  .druk ol { margin: 4px 0 12px; padding-left: 22px; font-size: 14px; line-height: 20px; color: #1d1d1f; }
+  .druk .zagnij { font-size: 12px; color: #636366; text-align: center; margin: 2px 0 6px; }
+  .ccc { width: 100%; border-collapse: collapse; border: 1px solid #c7c7cc; }
+  .ccc th { font-size: 12px; color: #636366; font-weight: 600; text-align: left; padding: 4px 8px; }
+  .ccc td { border-top: 1px solid #d2d2d7; padding: 5px 8px; vertical-align: middle; break-inside: avoid; }
+  .ccc .wzor { width: 44%; border-right: 2px dashed #86868b; }
+  .ccc .dz { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: #1d1d1f; }
+  .ccc .sp { font-size: 12px; color: #3a3a3c; line-height: 15px; }
+  .ccc .pisz { width: 28%; }
+  .ccc .kreska { height: 30px; border-bottom: 1.5px solid #1d1d1f; }
+  .druk .druk-klucz { margin-top: 32px; font-size: 11px; color: #636366; transform: rotate(180deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

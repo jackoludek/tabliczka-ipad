@@ -16,6 +16,8 @@
       sloik: { punkty: 0, historia: [] },
       sesje: [],
       zestaw: [], // najwyżej 3 słabe mnożenia ćwiczone powtórkami (S.zestawSlabych)
+      pomoce: { rodziny: {}, czeka: [] }, // podpowiedzi: wyłączone i która pomaga na dłużej (S.pomocPoOdpowiedzi)
+      zestawRunda: 0,
       kartki: [], // wydrukowane kartki: { ts, ids, n, dobrze } (dobrze wpisuje rodzic), najwyżej 20
       slupek: { poziom: 1, gladkich: 0, zadan: 0 },
       ustawienia: {

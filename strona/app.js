@@ -148,7 +148,7 @@
     stanPrzed = JSON.parse(JSON.stringify(stan.dzialania));
     // Zestaw słabych (najwyżej 3) trzymamy w stanie, żeby był ten sam z sesji na sesję, aż działanie będzie pewne.
     let ust = S.USTAWIENIA;
-    if (rodzaj === 'tabliczka') { stan.zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw); ust = { ...S.USTAWIENIA, zestaw: stan.zestaw }; }
+    if (rodzaj === 'tabliczka') { stan.zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw); stan.zestawRunda = (stan.zestawRunda || 0) + 1; ust = { ...S.USTAWIENIA, zestaw: stan.zestaw, runda: stan.zestawRunda }; }
     sesja = S.nowaSesja(stan.dzialania, Date.now(), ust, Math.random, rodzaj);
     if (rodzaj === 'tabliczka' && S.odblokowane(stan.dzialania, stan.ustawienia).reszta) S.dolozReszte(sesja, stan.dzialania, Date.now(), 2);
     pokaz('sesja');
@@ -174,7 +174,7 @@
     $('dzialanie').setAttribute('aria-label', czytaj(t) + (zReszta ? ', ile to jest i ile zostaje?' : ', ile to jest?'));
     $('informacja').textContent = '';
     $('sposob').textContent = '';
-    pomoc = null; pokazKlocki(null);
+    clearTimeout(czekaPodp); podp = null; pokazKlocki(null); napis('podpowiedz', 'Pomóż mi'); $('nie-lubie').hidden = true;
     napis('klawisz-ok', zReszta ? 'Wpisz resztę' : 'Sprawdź');
     $('podpowiedz').disabled = false;
     pokazWpisane();
@@ -190,19 +190,19 @@
     }));
   }
 
-  // Klocki do sposobu (S.klocki): trudne działanie ze znanych, jak w metodzie skandynawskiej. Etap 0: pytanie o pierwszy klocek
-  // („= ?”), etap 1: wyniki klocków i równanie „= ?”, etap 2: wszystko z wynikiem. Bez kropek do liczenia (Maja, 28.11.2026:
-  // „przecież nie będę ich liczyła”). Tekst tylko przez textContent.
-  let pomoc = null; // „Pomóż mi” krok po kroku: { k: klocki, i: numer kroku }
+  // Klocki do sposobu (S.klocki): trudne działanie ze znanych, bez kropek do liczenia (Maja, 28.11.2026: „przecież nie będę ich
+  // liczyła”). Etap 0: „= ?” w klockach, etap 1: wyniki klocków i równanie „= ?”, etap 2: wszystko z wynikiem. Pasek przy dzieleniu
+  // to równe puste części z podpisem całości. Tekst tylko przez textContent.
   function pokazKlocki(k, etap, zapas) {
     const el = $('klocki'); el.textContent = '';
     if (!k) { el.hidden = true; return; }
     const widac = etap >= 1 || k.kroki.length === 1;
+    if (k.podpis) { const p = document.createElement('p'); p.className = 'klocki-podpis'; p.textContent = k.podpis; el.appendChild(p); }
     const rzad = document.createElement('div'); rzad.className = 'klocki-rzad';
     for (const c of k.czesci) {
-      const b = document.createElement('div'); b.className = c.minus ? 'klocek klocek-minus' : 'klocek'; b.style.flexGrow = String(c.waga);
+      const b = document.createElement('div'); b.className = c.minus ? 'klocek klocek-minus' : c.pusty ? 'klocek klocek-pusty' : 'klocek'; b.style.flexGrow = String(c.waga);
       const t = document.createElement('span'); t.className = 'klocek-tekst'; t.textContent = (c.minus ? '− ' : '') + c.tekst; b.appendChild(t);
-      if (c.tekst !== String(c.wynik)) { const w = document.createElement('span'); w.className = 'klocek-wynik'; w.textContent = `= ${widac ? c.wynik : '?'}`; b.appendChild(w); }
+      if (!c.pusty && c.tekst !== String(c.wynik)) { const w = document.createElement('span'); w.className = 'klocek-wynik'; w.textContent = `= ${widac ? c.wynik : '?'}`; b.appendChild(w); }
       rzad.appendChild(b);
     }
     el.appendChild(rzad);
@@ -211,19 +211,75 @@
     // Na bardzo niskim ekranie klocki by się nie zmieściły: wtedy ich nie ma, a sposób stoi słowami.
     requestAnimationFrame(() => {
       if (el.hidden || document.documentElement.scrollHeight <= innerHeight + 1) return;
-      el.hidden = true; pomoc = null; if (zapas) $('sposob').textContent = zapas;
+      el.hidden = true; if (zapas) $('sposob').textContent = zapas;
     });
   }
-  /** Krok „Pomóż mi”: pokazuje wynik klocka (pochwała, gdy Maja go znała) i zadaje następne pytanie. Nie liczy się jako odpowiedź. */
-  function krokPomocy() {
-    const kr = pomoc.k.kroki[pomoc.i], ok = Number(wpisane) === kr.odp;
-    pomoc.i += 1;
-    const co = kr.pytanie.replace(/^Ile to (.*)\?$/, '$1');
-    $('sposob').textContent = `${ok ? 'Dobrze! ' : ''}${co} = ${kr.odp}. ${pomoc.k.kroki[pomoc.i].pytanie}`;
-    wpisane = ''; pokazWpisane();
-    pokazKlocki(pomoc.k, 1, $('sposob').textContent);
+
+  // Podpowiedzi po błędzie (28.11.2026, raport Gemini Deep Research, część 5): po błędzie albo „Nie wiem” podpowiedź 1 i Maja sama
+  // wpisuje wynik. Po kolejnym błędzie, 8 s bez ruchu albo „Inny sposób” podpowiedź 2, potem 3, a dopiero potem wynik. „Nie lubię
+  // tej” wyłącza ten sposób dla rodziny. Która podpowiedź idzie pierwsza, decyduje pamięć po 1 i 3 dniach (S.pomocPoOdpowiedzi).
+  // Pierwsza odpowiedź liczy się w nauce jak dotąd; dojście do wyniku z podpowiedzią już nie (żeby nie było awansu bez pamięci).
+  // b: działanie podpowiedzi (po zapisie pierwszej odpowiedzi sesja pokazuje już następne, więc nie bierzemy bieżącego).
+  let podp = null;      // { b, lista, poziom, krok, zapisane, w }: zapisane = pierwsza odpowiedź już jest w nauce, w = jej wynik z S.odpowiedz
+  let czekaPodp = null; // 8 s bez ruchu: następna podpowiedź
+  function czekajNaPodpowiedz() {
+    clearTimeout(czekaPodp);
+    czekaPodp = setTimeout(() => { if (!podp || tryb !== 'pytanie') return; if (wpisane) czekajNaPodpowiedz(); else nastepnaPodpowiedz(); }, 8000);
+  }
+  function pokazPodpowiedz() {
+    const h = podp.lista[podp.poziom], kr = h.kroki[podp.krok];
+    $('sposob').textContent = [h.tekst, kr.pytanie].filter(Boolean).join(' ');
+    pokazKlocki(h.klocki, 0, $('sposob').textContent);
+    napis('podpowiedz', 'Inny sposób');
+    $('podpowiedz').disabled = podp.poziom >= podp.lista.length - 1;
+    $('nie-lubie').hidden = false;
     ogloś($('sposob').textContent);
-  }  function zReszta() { const b = sesja && biezaceDzialanie(); return !!(b && b.d.typ === 'r'); }
+    czekajNaPodpowiedz();
+  }
+  function wejdzWPodpowiedzi(b, lista, od, w, nieWiem) {
+    podp = { b, lista, poziom: od, krok: 0, zapisane: true, w };
+    tryb = 'pytanie'; wpisane = ''; pokazWpisane();
+    $('informacja').textContent = nieWiem ? 'Spróbujmy razem.' : 'Jeszcze nie. Spróbuj tak:';
+    pokazPodpowiedz();
+  }
+  function nastepnaPodpowiedz() {
+    clearTimeout(czekaPodp);
+    if (!podp) return;
+    podp.poziom += 1; podp.krok = 0; wpisane = ''; pokazWpisane();
+    if (podp.poziom < podp.lista.length) { pokazPodpowiedz(); return; }
+    if (!podp.zapisane) { sprawdz(true); return; }
+    const w = podp.w, b = podp.b; pokazWynik(b, false, w);
+  }
+  function odpowiedzWPodpowiedzi() {
+    const b = podp.b, W = S.wynik(b.d), v = Number(wpisane);
+    const h = podp.lista[podp.poziom], kr = h.kroki[podp.krok], ostatni = podp.krok >= h.kroki.length - 1;
+    if (v === W) { sukcesPodpowiedzi(); return; }
+    if (!ostatni && v === kr.odp) {
+      podp.krok += 1;
+      const co = /^Ile to (.*)\?$/.exec(kr.pytanie);
+      $('sposob').textContent = `${co ? `Dobrze! ${co[1]} = ${kr.odp}.` : `Dobrze, ${kr.odp}.`} ${h.kroki[podp.krok].pytanie}`;
+      wpisane = ''; pokazWpisane();
+      pokazKlocki(h.klocki, 1, $('sposob').textContent);
+      ogloś($('sposob').textContent); czekajNaPodpowiedz();
+      return;
+    }
+    if (!ostatni || podp.zapisane) nastepnaPodpowiedz(); else sprawdz(false);
+  }
+  function sukcesPodpowiedzi() {
+    clearTimeout(czekaPodp);
+    const b = podp.b, h = podp.lista[podp.poziom];
+    stan.pomoce = S.pomocPomogla(stan.pomoce, b.d, h.id, Date.now());
+    if (!podp.zapisane) { zapisz(); sprawdz(false); return; } // „Pomóż mi”: odpowiedź się liczy, bez awansu
+    zapisz();
+    const w = podp.w; podp = null;
+    tryb = 'dobrze';
+    $('karta').classList.add('dobrze'); $('nie-lubie').hidden = true; napis('podpowiedz', 'Pomóż mi'); $('podpowiedz').disabled = true;
+    $('informacja').textContent = 'Dobrze! Sama doszłaś do wyniku.';
+    if (h.klocki) pokazKlocki(h.klocki, 2); else $('sposob').textContent = `${S.tresc(b.d, b.w.odwroc)} = ${S.wynik(b.d)}`;
+    ogloś(`Dobrze. ${S.tresc(b.d, b.w.odwroc)} to ${S.wynik(b.d)}.`);
+    czekaDalej = setTimeout(() => po(w), 1200);
+  }
+  function zReszta() { const b = podp ? podp.b : sesja && biezaceDzialanie(); return !!(b && b.d.typ === 'r'); }
 
   function pokazWpisane() {
     $('wpisana').textContent = wpisane || '\u00a0';
@@ -242,18 +298,17 @@
     const r = zReszta();
     if (/^[0-9]$/.test(k)) {
       if (r && czesc === 'r') wpisaneR = dopisz(wpisaneR, k); else wpisane = dopisz(wpisane, k);
-      pokazWpisane();
+      pokazWpisane(); if (podp) czekajNaPodpowiedz();
     } else if (k === 'usun') {
       if (r && czesc === 'r') { if (wpisaneR) wpisaneR = wpisaneR.slice(0, -1); else czesc = 'i'; }
       else wpisane = wpisane.slice(0, -1);
-      pokazWpisane();
+      pokazWpisane(); if (podp) czekajNaPodpowiedz();
     } else if (k === 'ok') {
       if (r && czesc === 'i') { if (wpisane) { czesc = 'r'; pokazWpisane(); } }
       else if (r) { if (wpisane && wpisaneR) sprawdz(false); }
-      else if (wpisane) { if (pomoc && pomoc.i < pomoc.k.kroki.length - 1 && Number(wpisane) !== S.wynik(biezaceDzialanie().d)) krokPomocy(); else sprawdz(false); }
-    } else if (k === 'nie-wiem') sprawdz(true);
+      else if (wpisane) { if (podp) odpowiedzWPodpowiedzi(); else sprawdz(false); }
+    } else if (k === 'nie-wiem') { if (podp && podp.zapisane) nastepnaPodpowiedz(); else sprawdz(true); }
   }
-
   async function sprawdz(nieWiem) {
     const b = biezaceDzialanie(); if (!b) return;
     const ms = Math.max(0, Math.round(performance.now() - startPytania));
@@ -269,6 +324,8 @@
     const faza = sesja.faza, sesjaId = sesja.id, tresc = S.tresc(b.d, b.w.odwroc, b.w.reszta), powtorka = !!b.w.powtorka;
     const w = S.odpowiedz(sesja, stan.dzialania, { ok, ms: msDoOceny, nieWiem, teraz });
     stan.dzialania = w.stan;
+    // Pamięć po podpowiedzi: dobra pierwsza odpowiedź bez pomocy po 1 i 3 dniach to punkt dla podpowiedzi (S.pomocPoOdpowiedzi).
+    if (!uzytoPodpowiedzi) stan.pomoce = S.pomocPoOdpowiedzi(stan.pomoce, b.d.id, ok, teraz);
     zapisz();
     let uwagi = '';
     if (r && !nieWiem && !ok) uwagi = okI ? 'iloraz dobrze, reszta inna' : okR ? 'reszta dobrze, iloraz inny' : 'iloraz i reszta inne';
@@ -282,11 +339,26 @@
 
     $('podpowiedz').disabled = true;
     if (ok) {
+      clearTimeout(czekaPodp); podp = null; $('nie-lubie').hidden = true; napis('podpowiedz', 'Pomóż mi');
       tryb = 'dobrze';
       $('karta').classList.add('dobrze');
       $('informacja').textContent = DOBRZE[Math.floor(Math.random() * DOBRZE.length)];
       czekaDalej = setTimeout(() => po(w), 700);
     } else {
+      // Po błędzie podpowiedź, a nie wynik (raport, część 5). Bez podpowiedzi zostaje: reszta, sygnał ucieczki i koniec podpowiedzi.
+      const zPomocy = podp; podp = null;
+      const lista = r || w.sygnal === 'ucieczka' ? [] : zPomocy ? zPomocy.lista : S.kolejnoscPomocy(stan.pomoce, b.d, b.w.odwroc);
+      const od = zPomocy ? zPomocy.poziom + 1 : 0;
+      if (od < lista.length) wejdzWPodpowiedzi(b, lista, od, w, nieWiem);
+      else pokazWynik(b, nieWiem, w);
+    }
+  }
+
+  /** Dobry wynik na karcie, sposób klockami i „Dalej”: po ostatniej podpowiedzi albo gdy podpowiedzi nie ma. */
+  function pokazWynik(b, nieWiem, w) {
+    clearTimeout(czekaPodp); podp = null;
+    const r = b.d.typ === 'r', poprawna = S.wynik(b.d), poprawnaR = r ? b.w.reszta : null, tresc = S.tresc(b.d, b.w.odwroc, b.w.reszta);
+    $('nie-lubie').hidden = true; napis('podpowiedz', 'Pomóż mi'); $('podpowiedz').disabled = true;
       tryb = 'pokazano';
       $('karta').classList.add('pokaz');
       wpisane = String(poprawna); if (r) wpisaneR = String(poprawnaR);
@@ -305,7 +377,6 @@
       tylkoDalej('sesja', true);
       sesja._poOdpowiedzi = w;
       ogloś(`${czytaj(tresc)} to ${poprawna}${r ? `, reszty ${poprawnaR}` : ''}.`);
-    }
   }
 
   function dalej() { if (tryb === 'pokazano' && sesja && sesja._poOdpowiedzi) { const w = sesja._poOdpowiedzi; sesja._poOdpowiedzi = null; po(w); } }
@@ -319,7 +390,7 @@
 
   let ostatniRodzaj = 'tabliczka'; // „Jeszcze 5 minut” na ekranie „Brawo” zaczyna ten sam rodzaj ćwiczenia
   function zakonczSesje() {
-    clearTimeout(czekaDalej);
+    clearTimeout(czekaDalej); clearTimeout(czekaPodp); podp = null;
     if (!sesja) { pokaz('start'); return; }
     const s = sesja; sesja = null; tryb = 'koniec'; ostatniRodzaj = s.rodzaj;
     if (!s.odpowiedzi.length) { odswiezStart(); pokaz('start'); return; }
@@ -892,24 +963,33 @@
     catch (e) { if (e && e.name !== 'AbortError') powiedz('eksport-info', 'Nie udało się wysłać. Użyj „Pobierz tabelę”.', true); }
   }
 
-  // Kartka do wydruku (28.11.2026): A4 z zestawem słabych działań, na drugiej stronie odpowiedzi. Na ekranie jej nie ma,
-  // na papierze jest tylko ona (@media print). Android drukuje przez most (PrintManager), iPad przez UIPrintInteractionController,
-  // Windows (WebView2) i przeglądarka przez window.print. Wynik z papieru rodzic wpisuje obok trafień z ekranu.
-  function drukKartki(lista, ts) {
-    const zad = $('druk-zadania'), klucz = $('druk-klucz'); zad.textContent = ''; klucz.textContent = '';
-    for (const p of lista) for (const [cel, w] of [[zad, ''], [klucz, String(p.wynik)]]) {
-      const d = document.createElement('div'); d.className = p.slabe && cel === klucz ? 'poz slabe' : 'poz';
-      d.append(`${p.tresc} = `); const b = document.createElement('b'); b.textContent = w; d.appendChild(b); cel.appendChild(d);
+  // Kartka do wydruku (28.11.2026): strona 1 „Zakryj, napisz, sprawdź” z zestawu słabych, strona 2 „Teraz bez podglądu”
+  // z odpowiedziami do góry nogami na dole. Na ekranie jej nie ma, na papierze jest tylko ona (@media print).
+  // Android drukuje przez most (PrintManager), iPad przez UIPrintInteractionController, Windows (WebView2) i przeglądarka
+  // przez window.print. Wynik z papieru rodzic wpisuje obok trafień z ekranu.
+  function drukKartki(k) {
+    const wz = $('druk-wzory'), zad = $('druk-zadania'); wz.textContent = ''; zad.textContent = '';
+    for (const p of k.wzory) {
+      const tr = document.createElement('tr'), a = document.createElement('td');
+      a.className = 'wzor';
+      const dz = document.createElement('div'); dz.className = 'dz'; dz.textContent = `${p.tresc} = ${p.wynik}`;
+      const sp = document.createElement('div'); sp.className = 'sp'; sp.textContent = p.sposob;
+      a.append(dz, sp); tr.appendChild(a);
+      for (let i = 0; i < 2; i++) { const td = document.createElement('td'); td.className = 'pisz'; const kr = document.createElement('div'); kr.className = 'kreska'; td.appendChild(kr); tr.appendChild(td); }
+      wz.appendChild(tr);
     }
-    const data = new Date(ts).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }), imie = stan.ustawienia.imie;
-    $('druk-klucz-opis').textContent = `Kartka z ${data}, ${lista.length}\u00a0${dzialan(lista.length)}. Pogrubione ćwiczy teraz ${imie || 'dziecko'}.`;
+    for (const p of k.zadania) {
+      const d = document.createElement('div'); d.className = 'poz';
+      d.append(`${p.tresc} = `); d.appendChild(document.createElement('b')); zad.appendChild(d);
+    }
+    $('druk-klucz').textContent = `Odpowiedzi dla rodzica: ${k.zadania.map((p, i) => `${i + 1}) ${p.wynik}`).join('  ')}`;
   }
   async function drukujKartke() {
     const teraz = Date.now();
     stan.zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw);
-    const lista = S.kartka(stan.dzialania, stan.zestaw);
-    drukKartki(lista, teraz);
-    stan.kartki = (stan.kartki || []).concat([{ ts: teraz, ids: lista.map(p => p.id), n: lista.length, dobrze: null }]).slice(-20);
+    const k = S.kartka(stan.dzialania, stan.zestaw);
+    drukKartki(k);
+    stan.kartki = (stan.kartki || []).concat([{ ts: teraz, ids: k.zadania.map(p => p.id), n: k.zadania.length, dobrze: null }]).slice(-20);
     zapisz(); panelKartki();
     if (NATYWNA && typeof NATYWNA.drukuj === 'function') {
       const t = String((await NATYWNA.drukuj()) || '');
@@ -917,8 +997,7 @@
       return;
     }
     window.print();
-  }
-  function panelKartki() {
+  }  function panelKartki() {
     const k = (stan.kartki || []).slice(-1)[0];
     $('kartka-wynik').hidden = !k;
     if (!k) { $('kartka-porownanie').textContent = ''; return; }
@@ -955,13 +1034,23 @@
     $('klawiatura').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawisz(b.dataset.k); });
     $('klawiatura-slupek').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawiszSlupek(b.dataset.k); });
     $('podpowiedz').addEventListener('click', () => {
+      if (podp) { if (tryb === 'pytanie') nastepnaPodpowiedz(); return; } // w podpowiedzi ten przycisk to „Inny sposób”
       const b = biezaceDzialanie(); if (!b || tryb !== 'pytanie') return;
-      uzytoPodpowiedzi = true; $('podpowiedz').disabled = true;
-      // Klocki ze znanych działań i pytanie o pierwszy krok („Ile to 5 × 8?”); przy dzieleniu klocki zdradzałyby wynik.
-      const k = b.d.typ === 'd' ? null : S.klocki(b.d, b.w.odwroc);
-      if (k && k.kroki.length) { pomoc = { k, i: 0 }; $('sposob').textContent = k.kroki[0].pytanie; pokazKlocki(k, 0, S.sposob(b.d, b.w.odwroc, b.w.reszta)); }
-      else $('sposob').textContent = S.sposob(b.d, b.w.odwroc, b.w.reszta);    });
-    $('slupek-podpowiedz').addEventListener('click', () => {
+      uzytoPodpowiedzi = true;
+      const lista = S.kolejnoscPomocy(stan.pomoce, b.d, b.w.odwroc);
+      if (!lista.length) { $('sposob').textContent = S.sposob(b.d, b.w.odwroc, b.w.reszta); $('podpowiedz').disabled = true; return; }
+      podp = { b, lista, poziom: 0, krok: 0, zapisane: false, w: null };
+      pokazPodpowiedz();
+    });
+    // „Nie lubię tej”: ten sposób nie wraca w tej rodzinie (Ctrl+Z go przywraca), od razu następna podpowiedź.
+    $('nie-lubie').addEventListener('click', () => {
+      if (!podp || tryb !== 'pytanie') return;
+      const b = podp.b, h = podp.lista[podp.poziom], przed = stan.pomoce;
+      stan.pomoce = S.wylaczPomoc(stan.pomoce, b.d, h.id); zapisz();
+      const po_ = stan.pomoce, ustaw = v => () => { stan.pomoce = v; zapisz(); return true; };
+      krok('wyłączenie podpowiedzi', ustaw(przed), ustaw(po_), true);
+      podp.lista.splice(podp.poziom, 1); podp.poziom -= 1; nastepnaPodpowiedz();
+    });    $('slupek-podpowiedz').addEventListener('click', () => {
       if (!zad || trybS !== 'pytanie') return;
       zad.podpowiedz = true;
       $('slupek-info').textContent = S.pytanieKroku(zad.zadanie.kroki[zad.cur], zad.zadanie.dzielnik).podpowiedz;
@@ -1107,7 +1196,7 @@
 
   globalThis.Aplikacja = {
     wstecz,
-    stan: () => stan, sesja: () => sesja, tryb: () => tryb, pokazKlocki, pomoc: () => (pomoc ? { kroki: pomoc.k.kroki, i: pomoc.i } : null),
+    stan: () => stan, sesja: () => sesja, tryb: () => tryb, pokazKlocki, podp: () => (podp ? { ids: podp.lista.map(h => h.id), poziom: podp.poziom, krok: podp.krok, kroki: podp.lista[podp.poziom].kroki } : null),
     slupek: () => (zad ? { kroki: zad.zadanie.kroki, cur: zad.cur, dzielna: zad.zadanie.dzielna, dzielnik: zad.zadanie.dzielnik, iloraz: zad.zadanie.iloraz, reszta: zad.zadanie.reszta } : null),
     trybSlupka: () => trybS,
   };

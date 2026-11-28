@@ -182,7 +182,100 @@
     if (f === 6) return dwa(c(5), c(1), `Dodaj jeszcze jedno ${k}.`);
     if (f === 7) return dwa(c(5), c(2), `Dodaj jeszcze 2 × ${k}.`);
     return dwa(c(4), c(4), `Podwój: ${4 * k} + ${4 * k}.`);
-  }  /** Pomylone w tej sesji, najwyżej 3, do napisania raz ręką na kartce (szwedzki powrót do papieru).
+  }  // --- Podpowiedzi po błędzie (28.11.2026, raport Gemini Deep Research, część 2 i 5) ---------------------------------------
+  // Trzy na rodzinę: 1 słowa (fakt pochodny), 2 obraz (klocki, bez kropek), 3 pieniądze, oś albo kontrola. Każda w 1–2 krokach,
+  // które Maja robi sama, i żadna nie podaje wyniku. Kolejność rozstrzyga pamięć po 1 i 3 dniach, a nie wybór dziecka.
+  function rodzinaPomocy(d) {
+    if (d.typ === 'd' || d.typ === 'h' || d.typ === 'p') return d.typ;
+    if (d.typ !== 'm') return null;
+    return 'x' + PIERWSZENSTWO.find(n => n === d.a || n === d.b);
+  }
+  function podpowiedzi(d, odwroc) {
+    if (!['m', 'd', 'h', 'p'].includes(d.typ)) return [];
+    const W = wynik(d), kl = klocki(d, odwroc);
+    const h = (id, tekst, kroki, k) => ({ id, tekst, kroki, klocki: k || null });
+    const raz = pytanie => [{ pytanie, odp: W }];
+    const dwa = (p1, o1, p2) => [{ pytanie: p1, odp: o1 }, { pytanie: p2, odp: W }];
+    const obraz = kl ? h('obraz', '', kl.kroki, kl) : null;
+    let lista = [];
+    if (d.typ === 'd') {
+      const a = d.a, P = d.p, b = d.b;
+      const pasek = { czesci: Array.from({ length: a }, () => ({ tekst: '?', wynik: b, waga: 1, pusty: true })), podpis: `${P} na ${a} równe części`, rownanie: `${P} : ${a}`, wynik: W, kroki: raz(`Ile jest w jednej części?`) };
+      lista = [h('slowa', `Pomyśl mnożeniem: ${a} × ? = ${P}.`, raz(`Ile razy ${a} daje ${P}?`)), h('obraz', '', pasek.kroki, pasek),
+        a === 4 ? h('trzeci', 'Przez 4 to dwa razy połowa.', dwa(`Ile to połowa z ${P}?`, P / 2, `A połowa z ${P / 2}?`))
+          : b >= 6 ? h('trzeci', `Zdejmij paczkę 5 × ${a} = ${5 * a}.`, dwa(`Ile zostaje z ${P}?`, P - 5 * a, `Ile razy ${a} mieści się w ${P - 5 * a}? Dodaj to do 5.`))
+            : h('trzeci', `Licz co ${a} aż do ${P}.`, raz(`Ile razy ${a} mieści się w ${P}?`))];
+    } else if (d.typ === 'h') {
+      const n = d.a, E = n < 20 ? 10 : n - (n % 20), R = n - E, j = n % 10;
+      const slowa = R ? h('slowa', `Rozbij ${n} na ${E} i ${R}, weź połowę obu.`, dwa(`Ile to połowa z ${E}?`, E / 2, `Dodaj połowę z ${R}.`))
+        : n === 10 ? h('slowa', 'Dwie takie same liczby dają razem 10.', raz('Ile to połowa z 10?'))
+          : h('slowa', `Połowa z ${n / 10} dziesiątek, potem dopisz 0.`, raz(`Ile to połowa z ${n}?`));
+      const A = j ? n - j : (n / 10) % 2 ? n - 10 : 0, B = n - A;
+      const pien = A ? h('trzeci', `${n} zł to ${A} zł i ${B} zł. Każde podziel na dwa portfele.`, dwa(`Ile zł w portfelu z ${A} zł?`, A / 2, `Dodaj połowę z ${B} zł.`))
+        : h('trzeci', `${n} zł po równo na dwie osoby.`, raz('Ile złotych dla każdej?'));
+      lista = [slowa, obraz, pien];
+    } else if (d.typ === 'p') {
+      const k = d.a, j = k % 10;
+      lista = j ? [h('slowa', `Podwój ${k - j} i ${j} osobno, potem dodaj.`, dwa(`Ile to 2 × ${k - j}?`, 2 * (k - j), `Dodaj 2 × ${j}.`)), obraz,
+        h('trzeci', `${k} zł i jeszcze ${k} zł: ${k - j} zł + ${k - j} zł i ${j} zł + ${j} zł.`, dwa(`Ile to ${k - j} zł + ${k - j} zł?`, 2 * (k - j), `Dodaj ${j} zł + ${j} zł.`))]
+        : [h('slowa', `Podwój ${k / 10} ${k === 10 ? 'dziesiątkę' : 'dziesiątki'}, potem dopisz 0.`, raz(`Ile to 2 × ${k}?`)), h('trzeci', `${k} zł i jeszcze ${k} zł.`, raz('Ile złotych razem?'))];
+    } else {
+      const [x, y] = odwroc ? [d.b, d.a] : [d.a, d.b];
+      const f = PIERWSZENSTWO.find(n => n === x || n === y), k = f === x ? y : x;
+      if (f === 2) lista = [h('slowa', 'Dodaj liczbę do samej siebie.', raz(`Ile to ${k} + ${k}?`)), obraz,
+        k >= 6 ? h('trzeci', `${k} zł + ${k} zł: rozbij na 5 zł i ${k - 5} zł.`, dwa('Ile to 5 zł + 5 zł?', 10, `Dodaj ${k - 5} zł + ${k - 5} zł.`))
+          : h('trzeci', `${k} zł i jeszcze ${k} zł.`, raz('Ile złotych razem?'))];
+      else if (f === 5) lista = [h('slowa', 'Pomnóż przez 10 i weź połowę.', dwa(`Ile to 10 × ${k}?`, 10 * k, `A połowa z ${10 * k}?`)), obraz,
+        k % 2 ? h('trzeci', `${k} ${k < 5 ? 'monety' : 'monet'} po 5 zł: ${k - 1} łącz w pary po 10 zł, jedna zostaje.`, dwa(`Ile to ${(k - 1) / 2} × 10 zł?`, 5 * (k - 1), 'Dodaj jeszcze 5 zł.'))
+          : h('trzeci', `${k} ${k < 5 ? 'monety' : 'monet'} po 5 zł: łącz je w pary po 10 zł.`, dwa('Ile jest par po 10 zł?', k / 2, 'Ile to złotych?'))];
+      else if (f === 9) lista = [h('slowa', `Pomnóż przez 10 i odejmij jedno ${k}.`, dwa(`Ile to 10 × ${k}?`, 10 * k, `Odejmij ${k}.`)), obraz,
+        h('trzeci', `W wyniku dziesiątki to ${k} − 1, a obie cyfry dają razem 9.`, dwa(`Ile to ${k} − 1?`, k - 1, 'Dopisz cyfrę, która dopełnia do 9.'))];
+      else if (f === 3) lista = [h('slowa', `Podwój ${k} i dodaj jeszcze jedno ${k}.`, dwa(`Ile to 2 × ${k}?`, 2 * k, `Dodaj jeszcze ${k}.`)), obraz,
+        h('trzeci', `Od 2 × ${k} skocz o ${k} dalej.${W > 9 ? ' Suma cyfr wyniku to 3, 6 albo 9.' : ''}`, dwa(`Ile to 2 × ${k}?`, 2 * k, `Skocz o ${k}.`))];
+      else if (f === 4) lista = [h('slowa', `Podwój ${k}, a wynik podwój jeszcze raz.`, dwa(`Ile to 2 × ${k}?`, 2 * k, `Podwój ${2 * k}.`)), obraz,
+        h('trzeci', `4 razy ${k} zł to dwie pary po 2 × ${k} zł.`, dwa('Ile złotych w jednej parze?', 2 * k, 'A w dwóch parach?'))];
+      else if (f === 6) lista = [h('slowa', `Policz 5 × ${k} i dodaj jeszcze jedno ${k}.`, dwa(`Ile to 5 × ${k}?`, 5 * k, `Dodaj jeszcze ${k}.`)), obraz,
+        h('trzeci', `6 porcji po ${k} zł: 5 porcji i jeszcze jedna.`, dwa(`Ile to 5 porcji po ${k} zł?`, 5 * k, `Dodaj jeszcze ${k} zł.`))];
+      else if (f === 7) lista = [h('slowa', `Rozbij 7 na 5 i 2: policz 5 × ${k} i 2 × ${k}, potem dodaj.`, dwa(`Ile to 5 × ${k}?`, 5 * k, `Dodaj 2 × ${k}.`)), obraz,
+        k === 7 ? h('trzeci', 'Od 7 × 8 = 56 cofnij o 7.', raz('Ile to 56 − 7?')) : h('trzeci', `Od 10 × 7 = 70 cofnij o 2 × ${k === 8 ? 7 : k}.`, dwa(`Ile to 2 × 7?`, 14, 'Ile to 70 − 14?'))];
+      else lista = [h('slowa', `Podwój wynik z × 4: najpierw 4 × ${k}.`, dwa(`Ile to 4 × ${k}?`, 4 * k, `Podwój ${4 * k}.`)), obraz,
+        h('trzeci', `Od 10 × ${k} = ${10 * k} cofnij o 2 × ${k}.`, dwa(`Ile to 2 × ${k}?`, 2 * k, `Ile to ${10 * k} − ${2 * k}?`))];
+    }
+    return lista.filter(Boolean);
+  }
+  const kopiaPomocy = p => ({ rodziny: JSON.parse(JSON.stringify((p && p.rodziny) || {})), czeka: JSON.parse(JSON.stringify((p && p.czeka) || [])) });
+  /** Podpowiedzi w kolejności dla tego działania: najpierw te, które pomagały na dłużej, bez wyłączonych przez „Nie lubię tej”. */
+  function kolejnoscPomocy(pomoce, d, odwroc) {
+    const lista = podpowiedzi(d, odwroc), r = ((pomoce && pomoce.rodziny) || {})[rodzinaPomocy(d)] || {};
+    const wyl = r.wylaczone || [], wyn = r.wynik || {};
+    const l = lista.filter(x => !wyl.includes(x.id));
+    return (l.length ? l : lista).map((x, i) => ({ x, i })).sort((a, b) => (wyn[b.x.id] || 0) - (wyn[a.x.id] || 0) || a.i - b.i).map(a => a.x);
+  }
+  function wylaczPomoc(pomoce, d, sposob) {
+    const p = kopiaPomocy(pomoce), r = p.rodziny[rodzinaPomocy(d)] = p.rodziny[rodzinaPomocy(d)] || {};
+    r.wylaczone = Array.from(new Set((r.wylaczone || []).concat([sposob])));
+    return p;
+  }
+  /** Maja doszła do wyniku z tą podpowiedzią: czekamy, czy po 1 i 3 dniach odpowie dobrze bez pomocy. */
+  function pomocPomogla(pomoce, d, sposob, teraz) {
+    const p = kopiaPomocy(pomoce);
+    p.czeka = p.czeka.filter(c => c.id !== d.id).concat([{ id: d.id, rodzina: rodzinaPomocy(d), sposob, ts: poczatekDnia(teraz), d1: false, bledy: 0 }]).slice(-60);
+    return p;
+  }
+  /** Odpowiedź bez podpowiedzi: po 1 dniu i po 3 dniach dobrze to punkt dla podpowiedzi, dwa błędy po 1 dniu to punkt mniej. */
+  function pomocPoOdpowiedzi(pomoce, id, ok, teraz) {
+    const p = kopiaPomocy(pomoce), dzis = poczatekDnia(teraz);
+    const punkt = (c, n) => { const r = p.rodziny[c.rodzina] = p.rodziny[c.rodzina] || {}; r.wynik = r.wynik || {}; r.wynik[c.sposob] = (r.wynik[c.sposob] || 0) + n; };
+    p.czeka = p.czeka.filter(c => {
+      if (c.id !== id) return true;
+      const dni = Math.round((dzis - c.ts) / DZIEN_MS);
+      if (dni < 1) return true;
+      if (ok) { if (!c.d1) { c.d1 = true; punkt(c, 1); } if (dni >= 3) { punkt(c, 1); return false; } return true; }
+      c.bledy += 1; if (c.bledy >= 2) { punkt(c, -1); return false; } return true;
+    });
+    return p;
+  }
+  /** Pomylone w tej sesji, najwyżej 3, do napisania raz ręką na kartce (szwedzki powrót do papieru).
    * Bez reszty, bo tam wynik zależy od dzielnej. */
   function doKartki(s, ile = 3) {
     const ids = [];
@@ -276,17 +369,27 @@
     return { faza: 'cwiczenie', kolejka: uloz(nowe, wsparcie, 'cwiczenie', losuj) };
   }
 
-  /** Zestaw słabych działań (28.11.2026, Jacek przez „Matma Mai”, wzorem incremental rehearsal): naraz najwyżej 3 słabe
-   *  mnożenia (widziane, pudełko 0 albo 1). Działanie zostaje w zestawie, aż będzie pewne (dobrze i szybko w dwa różne dni),
-   *  a na jego miejsce wchodzi następne: najpierw rodziny, które Maja myli (× 4, × 6, × 9), potem × 7 i × 8, potem reszta. */
-  const RODZINY_SLABE = [[4, 6, 9], [7, 8]];
-  const rangaRodziny = d => RODZINY_SLABE.findIndex(r => r.includes(d.a) || r.includes(d.b)) >>> 0;
-  function zestawSlabych(stan, poprzedni = [], ile = 3) {
+  /** Zestaw słabych działań (wzorem incremental rehearsal; liczby z raportu Gemini Deep Research z 28.11.2026): w zestawie najwyżej
+   *  4 słabe mnożenia (widziane, pudełko 0 albo 1), czyli 3–5 nowych faktów na 10 minut, a w jednej 5-minutowej sesji 1–2 z nich
+   *  wśród znanych (ok. 80–85% znanych). Działanie zostaje, aż będzie pewne (dobrze i szybko w dwa różne dni), potem wchodzi następne.
+   *  Kolejność etapów z raportu: kotwice × 2 i × 5, kwadraty, × 9 (szybkie zwycięstwo), × 4 i × 8 podwajaniem, × 6, na końcu × 7. */
+  const ETAPY = [d => d.a === 2 || d.b === 2, d => d.a === 5 || d.b === 5, d => d.a === d.b, d => d.a === 9 || d.b === 9,
+    d => [4, 8].includes(d.a) || [4, 8].includes(d.b), d => d.a === 6 || d.b === 6, () => true];
+  const etapNauki = d => ETAPY.findIndex(f => f(d));
+  function zestawSlabych(stan, poprzedni = [], ile = 4) {
     const slabe = id => { const r = stan[id]; return !!(r && r.proby > 0 && r.pudelko <= 1); };
     const zostaja = (poprzedni || []).filter(id => /^m:/.test(id) && slabe(id)).slice(0, ile);
     const kandydaci = wszystkie().filter(d => d.typ === 'm' && slabe(d.id) && !zostaja.includes(d.id))
-      .sort((p, q) => rangaRodziny(p) - rangaRodziny(q) || stan[p.id].pudelko - stan[q.id].pudelko || trudnosc(p) - trudnosc(q));
+      .sort((p, q) => etapNauki(p) - etapNauki(q) || stan[p.id].pudelko - stan[q.id].pudelko || trudnosc(p) - trudnosc(q));
     return zostaja.concat(kandydaci.map(d => d.id)).slice(0, ile);
+  }
+  /** Które z zestawu ćwiczy ta sesja: po kolei (runda), najwyżej 2, i oba z tego samego etapu, żeby dwie mylące się nowe
+   *  rodziny nie trafiły do jednej sesji (raport, Julkunen i in. 2026). */
+  function aktywneZestawu(zestaw, runda = 0) {
+    if (!zestaw.length) return [];
+    const i = (2 * runda) % zestaw.length, pierwszy = zestaw[i], e = etapNauki(dzialanie(pierwszy));
+    for (let k = 1; k < zestaw.length; k++) { const id = zestaw[(i + k) % zestaw.length]; if (etapNauki(dzialanie(id)) === e) return [pierwszy, id]; }
+    return [pierwszy];
   }
   /** Mnożenie z zestawu razem z dzieleniami tego samego faktu (32 : 4 i 32 : 8). */
   function powiazane(zestaw) {
@@ -294,26 +397,26 @@
     for (const id of zestaw) { const d = dzialanie(id); s.add(id); s.add(`d:${d.a * d.b}:${d.a}`); s.add(`d:${d.a * d.b}:${d.b}`); }
     return s;
   }
-  /** Sesja z zestawem: 2 znane na rozgrzewkę, potem 3 rundy po całym zestawie (a × b, odwrócone, dzielenie), po każdym słabym
-   *  1, potem 2 znane, więc odstęp między powtórkami tego samego faktu rośnie; na koniec nowe pojedynczo i 2 najłatwiejsze znane. */
-  function ulozZestaw(stan, teraz, losuj, zestaw, dodatki) {
-    const zajete = powiazane(zestaw); for (const x of dodatki) zajete.add(x.d.id);
+  /** Sesja z zestawem: 2 znane na rozgrzewkę, potem 3 rundy po aktywnych (a × b, odwrócone, dzielenie), po każdym słabym 3, 4, potem
+   *  5 znanych, więc odstęp między powtórkami tego samego faktu rośnie; na koniec nowe pojedynczo i 2 najłatwiejsze znane. */
+  function ulozZestaw(stan, teraz, losuj, aktywne, dodatki, zajete) {
+    zajete = new Set(zajete); for (const x of dodatki) zajete.add(x.d.id);
     const lista = wszystkie().filter(d => !zajete.has(d.id)).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
     const pewne = lista.filter(x => x.r && x.r.proby > 0 && x.r.pudelko >= 2);
     const doPowt = pewne.filter(x => x.r.termin <= teraz).sort((p, q) => p.r.pudelko - q.r.pudelko || p.r.termin - q.r.termin);
     let pula = doPowt.concat(tasuj(pewne.filter(x => !doPowt.includes(x)), losuj));
     // Mało pewnych: dokładamy umiane choć raz, a potem najłatwiejsze, żeby było czym przekładać słabe.
-    if (pula.length < 6) pula = pula.concat(lista.filter(x => !pula.includes(x) && x.r && x.r.historia.some(h => h.ok)).sort((p, q) => q.r.pudelko - p.r.pudelko || p.trud - q.trud));
-    if (pula.length < 6) pula = pula.concat(lista.filter(x => !pula.includes(x)).sort((p, q) => p.trud - q.trud).slice(0, 6 - pula.length));
+    if (pula.length < 8) pula = pula.concat(lista.filter(x => !pula.includes(x) && x.r && x.r.historia.some(h => h.ok)).sort((p, q) => q.r.pudelko - p.r.pudelko || p.trud - q.trud));
+    if (pula.length < 8) pula = pula.concat(lista.filter(x => !pula.includes(x)).sort((p, q) => p.trud - q.trud).slice(0, 8 - pula.length));
     const latwosc = x => (x.r ? x.r.pudelko * 100 : 0) - x.trud;
     const koniec = pula.slice().sort((a, b) => latwosc(b) - latwosc(a)).slice(0, 2);
     const przekladka = pula.filter(x => !koniec.includes(x)), zrodlo = przekladka.length ? przekladka : pula;
     let k = 0;
     const znany = () => wpis(zrodlo[k++ % zrodlo.length], losuj, false);
     const out = [znany(), znany()];
-    const orient = new Map(zestaw.map(id => { const d = dzialanie(id); return [id, d.a !== d.b && losuj() < 0.5]; }));
-    const PRZERWY = [1, 2, 2];
-    for (let runda = 0; runda < 3; runda++) for (const id of zestaw) {
+    const orient = new Map(aktywne.map(id => { const d = dzialanie(id); return [id, d.a !== d.b && losuj() < 0.5]; }));
+    const PRZERWY = [3, 4, 5];
+    for (let runda = 0; runda < 3; runda++) for (const id of aktywne) {
       const d = dzialanie(id);
       const w = runda === 2 ? { id: `d:${d.a * d.b}:${d.a}`, odwroc: false } : { id, odwroc: d.a !== d.b && (runda === 1 ? !orient.get(id) : orient.get(id)) };
       out.push({ ...w, nowe: false, powtorka: false, zestaw: true });
@@ -324,30 +427,50 @@
     return out;
   }
 
-  /** Kartka do wydruku (28.11.2026, Jacek: „it's the PAPER, not the computer, for her?”): 3 łatwe mnożenia na start, potem zestaw
-   *  słabych (każde mnożenie, odwrócone i oba dzielenia tego faktu, rundami) rozłożony po równo między znanymi, razem ile pozycji.
-   *  Zwraca [{ id, tresc, wynik, slabe }]. */
-  function kartka(stan, zestaw = [], losuj = Math.random, ile = 28) {
-    const poz = (d, odwroc, sl) => ({ id: d.id, tresc: tresc(d, odwroc), wynik: wynik(d), slabe: !!sl });
-    const z = (zestaw || []).filter(id => /^m:/.test(id)).slice(0, 3);
-    const formy = z.map(id => { const d = dzialanie(id), p = d.a * d.b;
+  /** Sposób w jednym kroku do kartki „Zakryj, napisz, sprawdź”: „5 × 8 = 40, potem + 8”, przy × 9 z kontrolą sumy cyfr. */
+  function sposobKrotko(d, odwroc) {
+    if (d.typ === 'd') return `bo ${d.a} × ${d.b} = ${d.p}`;
+    const k = klocki(d, odwroc); if (!k) return '';
+    const c = k.czesci[0];
+    if (c.tekst === String(c.wynik)) return k.rownanie;
+    const reszta = k.rownanie.includes(':') ? 'połowa' : k.rownanie.replace(/^\d+\s*/, '');
+    const W = k.wynik, dziewiec = (d.a === 9 || d.b === 9) && W >= 18 ? ` (${Math.floor(W / 10)} + ${W % 10} = 9)` : '';
+    return `${c.tekst} = ${c.wynik}, potem ${reszta}${dziewiec}`;
+  }
+  /** Kartka do wydruku (28.11.2026): strona 1 „Zakryj, napisz, sprawdź” (Cover-Copy-Compare, raport: najlepiej przenosi z ekranu
+   *  na papier) z zestawu słabych, każdy fakt w 4 postaciach, 12–16 wierszy; strona 2 „Teraz bez podglądu”, 16 działań: 3 łatwe,
+   *  te same słabe w innej postaci rozłożone między znanymi. Zwraca { wzory: [{ id, tresc, wynik, sposob }], zadania: [{ id, tresc, wynik, slabe }] }. */
+  function kartka(stan, zestaw = [], losuj = Math.random) {
+    const poz = (d, odwroc, sl) => ({ id: d.id, tresc: tresc(d, odwroc), wynik: wynik(d), slabe: !!sl, sposob: sposobKrotko(d, odwroc) });
+    const formy = id => { const d = dzialanie(id), p = d.a * d.b;
       return d.a === d.b ? [poz(d, false, 1), poz(dzialanie(`d:${p}:${d.a}`), false, 1)]
-        : [poz(d, false, 1), poz(d, true, 1), poz(dzialanie(`d:${p}:${d.a}`), false, 1), poz(dzialanie(`d:${p}:${d.b}`), false, 1)]; });
-    const slabe = [];
-    for (let f = 0; f < 4; f++) for (const t of formy) if (t[f]) slabe.push(t[f]);
-    const zaj = powiazane(z);
+        : [poz(d, false, 1), poz(dzialanie(`d:${p}:${d.a}`), false, 1), poz(d, true, 1), poz(dzialanie(`d:${p}:${d.b}`), false, 1)]; };
+    const z = (zestaw || []).filter(id => /^m:/.test(id)).slice(0, 4);
+    const rec = d => stan[d.id];
+    const zapas = wszystkie().filter(d => d.typ === 'm' && !z.includes(d.id)).sort((p, q) => {
+      const s = x => (rec(x) && rec(x).proby > 0 ? (rec(x).pudelko <= 1 ? 0 : 2) : 1);
+      return s(p) - s(q) || etapNauki(p) - etapNauki(q) || trudnosc(q) - trudnosc(p);
+    }).map(d => d.id);
+    const fakty = z.slice();
+    const ileForm = id => Math.min(formy(id).length, z.includes(id) ? 4 : 2);
+    while (fakty.reduce((n, id) => n + ileForm(id), 0) < 12 && zapas.length) fakty.push(zapas.shift());
+    const wzory = []; for (const id of fakty) wzory.push(...formy(id).slice(0, ileForm(id)));
+    const wzoryKartki = wzory.slice(0, 16);
+    // Strona 2: z każdego faktu postać, której nie było pierwsza na stronie 1 (odwrócona i drugie dzielenie), najwyżej 8.
+    const slabe = []; for (const id of fakty) { const f = formy(id); slabe.push(f[f.length > 2 ? 2 : 0], f[f.length > 2 ? 3 : 1]); }
+    const sl = slabe.slice(0, 8), zaj = powiazane(fakty);
     const lista = wszystkie().filter(d => !zaj.has(d.id)).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
     const zna = x => !!(x.r && x.r.proby > 0 && (x.r.pudelko >= 1 || x.r.historia.some(h => h.ok)));
     const latwe = lista.filter(x => x.d.typ === 'm').sort((p, q) => Number(zna(q)) - Number(zna(p)) || p.trud - q.trud).slice(0, 3);
     const reszta = lista.filter(x => !latwe.includes(x));
     const wyp = tasuj(reszta.filter(zna), losuj).concat(reszta.filter(x => !zna(x)).sort((p, q) => p.trud - q.trud))
-      .slice(0, Math.max(0, ile - latwe.length - slabe.length)).map(x => poz(x.d, x.d.typ === 'm' && x.d.a !== x.d.b && losuj() < 0.5, 0));
-    const out = latwe.map(x => poz(x.d, false, 0)), n = slabe.length + wyp.length;
+      .slice(0, Math.max(0, 16 - latwe.length - sl.length)).map(x => poz(x.d, x.d.typ === 'm' && x.d.a !== x.d.b && losuj() < 0.5, 0));
+    const zadania = latwe.map(x => poz(x.d, false, 0)), n = sl.length + wyp.length;
     for (let i = 0, w = 0, k = 0; i < n; i++) {
-      const sl = w < slabe.length && (k >= wyp.length || (w + 0.5) * n / slabe.length <= i + 1);
-      out.push(sl ? slabe[w++] : wyp[k++]);
+      const s = w < sl.length && (k >= wyp.length || (w + 0.5) * n / sl.length <= i + 1);
+      zadania.push(s ? sl[w++] : wyp[k++]);
     }
-    return out;
+    return { wzory: wzoryKartki, zadania };
   }
   /** Odsetek dobrych odpowiedzi na ekranie (8 ostatnich prób każdego działania); null, gdy ich jeszcze nie było. */
   function trafieniaEkranu(stan, ids) {
@@ -355,7 +478,6 @@
     for (const id of new Set(ids)) for (const h of ((stan[id] && stan[id].historia) || [])) { n += 1; if (h.ok) ok += 1; }
     return n ? ok / n : null;
   }
-
   function dobierz(stan, teraz, ust = USTAWIENIA, losuj = Math.random, rodzaj = 'tabliczka') {
     if (rodzaj === 'klasowka') return dobierzKlasowke(stan, teraz, losuj);
     const rek = id => stan[id];
@@ -382,12 +504,12 @@
     // Zestaw słabych (podaje go app.js w ust.zestaw): sesja ćwiczy go powtórkami z rosnącym odstępem, a niewidziane dochodzą
     // pojedynczo (2 przy dobrych wynikach, 1 przy bardzo dobrych ostatnich dniach), do tego najwyżej 1 pomylone dzielenie spoza zestawu.
     const zestaw = rodzaj === 'tabliczka' && Array.isArray(ust.zestaw)
-      ? ust.zestaw.filter(id => /^m:/.test(id) && stan[id] && stan[id].proby > 0 && stan[id].pudelko <= 1).slice(0, 3) : [];
+      ? ust.zestaw.filter(id => /^m:/.test(id) && stan[id] && stan[id].proby > 0 && stan[id].pudelko <= 1).slice(0, 4) : [];
     if (zestaw.length) {
       const zaj = powiazane(zestaw);
       const ileNiew = !niewidziane.length ? 0 : p >= 0.6 && (traf === null || traf >= 0.7) ? 2 : traf === null || traf >= 0.88 ? 1 : 0;
       const dodatki = niewidzianeKolejno.slice(0, ileNiew).concat(uczone.filter(x => x.d.typ === 'd' && !zaj.has(x.d.id)).slice(0, 1));
-      return { faza: 'cwiczenie', kolejka: ulozZestaw(stan, teraz, losuj, zestaw, dodatki) };
+      return { faza: 'cwiczenie', kolejka: ulozZestaw(stan, teraz, losuj, aktywneZestawu(zestaw, ust.runda || 0), dodatki, zaj) };
     }
     // Szybki sprawdzian, dopóki pierwsze próby idą dobrze. Gdy idą słabo, lepiej ćwiczyć to,
     // co już wiadomo, i dokładać po 1–2 niewidziane działania na sesję.
@@ -862,7 +984,8 @@
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,
-    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, zestawSlabych, kartka, trafieniaEkranu, liczby, csv,
+    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, zestawSlabych, aktywneZestawu, kartka, sposobKrotko, trafieniaEkranu,
+    podpowiedzi, rodzinaPomocy, kolejnoscPomocy, wylaczPomoc, pomocPomogla, pomocPoOdpowiedzi, liczby, csv,
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,
   };
