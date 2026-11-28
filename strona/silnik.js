@@ -706,6 +706,8 @@
     const dzien = kluczDnia(teraz);
     const dzis = sloik.historia.filter(h => h.powod === 'sesja' && kluczDnia(h.ts) === dzien).length;
     if (dzis >= ust.sesjiDziennie) return { punkty: 0, powod: 'limit' };
+    // Od trzeciego zgadywania w sesji połowa punktów (28.11.2026, Jacek przez „Matma Mai”). Zebranych punktów nigdy nie odejmujemy.
+    if (ust.polowaZaZgadywanie !== false && (s.zgadywania || 0) >= 3) return { punkty: Math.max(1, Math.floor(ust.punktyZaSesje / 2)), powod: 'sesja', polowa: true };
     return { punkty: ust.punktyZaSesje, powod: 'sesja' };
   }
 
@@ -739,6 +741,14 @@
     const srodek = s.kolejka.length - latweNaKoncu(s, 0);
     wybrane.forEach((w, i) => s.kolejka.splice(Math.max(1, Math.round(srodek * (i + 1) / (wybrane.length + 1)) + i), 0, w));
     return wybrane.length;
+  }
+
+  /** Próg zgadywania (28.11.2026): zła odpowiedź szybsza niż 10. percentyl czasu dobrych odpowiedzi dziecka (mnożenie, dzielenie,
+   *  połowa, podwojenie, bez podpowiedzi), najmniej 1,2 s i najwyżej 3 s. Przy mniej niż 20 dobrych odpowiedziach 1,5 s. */
+  function progZgadywania(odpowiedzi) {
+    const t = (odpowiedzi || []).filter(o => o.ok && !o.nieWiem && !o.podpowiedz && /^[mdhp]:/.test(String(o.id)) && o.ms > 0).map(o => o.ms).sort((a, b) => a - b);
+    if (t.length < 20) return { ms: 1500, dobrych: t.length, zDanych: false };
+    return { ms: Math.min(3000, Math.max(1200, t[Math.floor(0.1 * (t.length - 1))])), dobrych: t.length, zDanych: true };
   }
 
   function sesjeZPunktamiDzis(sloik, teraz) {
@@ -984,7 +994,7 @@
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,
-    punktyZaSesje, sesjeZPunktamiDzis, premie, dolozReszte, zestawSlabych, aktywneZestawu, kartka, sposobKrotko, trafieniaEkranu,
+    punktyZaSesje, sesjeZPunktamiDzis, progZgadywania, premie, dolozReszte, zestawSlabych, aktywneZestawu, kartka, sposobKrotko, trafieniaEkranu,
     podpowiedzi, rodzinaPomocy, kolejnoscPomocy, wylaczPomoc, pomocPomogla, pomocPoOdpowiedzi, liczby, csv,
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,

@@ -145,6 +145,7 @@
   // --- Sesja ----------------------------------------------------------------------------------
 
   function zacznijSesje(rodzaj = 'tabliczka') {
+    odswiezProg();
     stanPrzed = JSON.parse(JSON.stringify(stan.dzialania));
     // Zestaw słabych (najwyżej 3) trzymamy w stanie, żeby był ten sam z sesji na sesję, aż działanie będzie pewne.
     let ust = S.USTAWIENIA;
@@ -183,10 +184,10 @@
     $('postep').setAttribute('aria-valuenow', String(proc));
     // Czas liczony od pokazania pytania. Gdy klatka się narysuje, start przesuwa się na nią,
     // ale tylko jeśli to wciąż to samo pytanie i nic jeszcze nie wpisano.
-    startPytania = performance.now();
+    startPytania = performance.now(); startProby = startPytania; ostrzez = false;
     const nr = ++numerPytania;
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (nr === numerPytania && tryb === 'pytanie' && !wpisane) startPytania = performance.now();
+      if (nr === numerPytania && tryb === 'pytanie' && !wpisane) { startPytania = performance.now(); if (!podp) startProby = startPytania; }
     }));
   }
 
@@ -222,6 +223,18 @@
   // b: działanie podpowiedzi (po zapisie pierwszej odpowiedzi sesja pokazuje już następne, więc nie bierzemy bieżącego).
   let podp = null;      // { b, lista, poziom, krok, zapisane, w }: zapisane = pierwsza odpowiedź już jest w nauce, w = jej wynik z S.odpowiedz
   let czekaPodp = null; // 8 s bez ruchu: następna podpowiedź
+  // Zgadywanie (28.11.2026, Jacek: „żeby jednak się koncentrowała, a nie tylko mieliła, aż trafi”): zła odpowiedź szybsza niż próg
+  // z jej własnych czasów (S.progZgadywania). Po drugim w sesji spokojne zdanie na karcie, od trzeciego sesja daje połowę punktów.
+  // „Nie wiem” i wolne pomyłki nic nie kosztują. startProby: od pokazania pytania albo kolejnej podpowiedzi.
+  const UWAGA_ZGADYWANIE = 'Pomyśl chwilę, zanim wpiszesz. Możesz też stuknąć Nie wiem.';
+  let startProby = 0, ostrzez = false, progZgad = 1500;
+  function odswiezProg() { B.odpowiedzi().then(l => { progZgad = S.progZgadywania(l).ms; }).catch(() => { /* zostaje poprzedni */ }); }
+  function liczZgadywanie() {
+    if (!sesja) return;
+    sesja.zgadywania = (sesja.zgadywania || 0) + 1;
+    if (sesja.zgadywania >= 2) { ostrzez = true; $('informacja').textContent = UWAGA_ZGADYWANIE; }
+  }
+  const info = t => { $('informacja').textContent = ostrzez ? UWAGA_ZGADYWANIE : t; };
   function czekajNaPodpowiedz() {
     clearTimeout(czekaPodp);
     czekaPodp = setTimeout(() => { if (!podp || tryb !== 'pytanie') return; if (wpisane) czekajNaPodpowiedz(); else nastepnaPodpowiedz(); }, 8000);
@@ -234,12 +247,13 @@
     $('podpowiedz').disabled = podp.poziom >= podp.lista.length - 1;
     $('nie-lubie').hidden = false;
     ogloś($('sposob').textContent);
+    startProby = performance.now();
     czekajNaPodpowiedz();
   }
   function wejdzWPodpowiedzi(b, lista, od, w, nieWiem) {
     podp = { b, lista, poziom: od, krok: 0, zapisane: true, w };
     tryb = 'pytanie'; wpisane = ''; pokazWpisane();
-    $('informacja').textContent = nieWiem ? 'Spróbujmy razem.' : 'Jeszcze nie. Spróbuj tak:';
+    info(nieWiem ? 'Spróbujmy razem.' : 'Jeszcze nie. Spróbuj tak:');
     pokazPodpowiedz();
   }
   function nastepnaPodpowiedz() {
@@ -260,10 +274,10 @@
       $('sposob').textContent = `${co ? `Dobrze! ${co[1]} = ${kr.odp}.` : `Dobrze, ${kr.odp}.`} ${h.kroki[podp.krok].pytanie}`;
       wpisane = ''; pokazWpisane();
       pokazKlocki(h.klocki, 1, $('sposob').textContent);
-      ogloś($('sposob').textContent); czekajNaPodpowiedz();
+      ogloś($('sposob').textContent); startProby = performance.now(); czekajNaPodpowiedz();
       return;
     }
-    if (!ostatni || podp.zapisane) nastepnaPodpowiedz(); else sprawdz(false);
+    if (!ostatni || podp.zapisane) { const szybko = performance.now() - startProby < progZgad; nastepnaPodpowiedz(); if (szybko) liczZgadywanie(); } else sprawdz(false);
   }
   function sukcesPodpowiedzi() {
     clearTimeout(czekaPodp);
@@ -317,6 +331,9 @@
     const okI = !nieWiem && Number(wpisane) === poprawna;
     const okR = !r || (!nieWiem && Number(wpisaneR) === poprawnaR);
     const ok = okI && okR;
+    const msProby = Math.round(performance.now() - startProby);
+    const szybko = !ok && !nieWiem && (r ? msProby / 1.5 : msProby) < progZgad;
+    if (szybko) liczZgadywanie();
     const teraz = Date.now();
     // Z podpowiedzią dobrze, ale bez awansu: to jeszcze nie jest wynik z pamięci.
     // Przy reszcie są dwie liczby do wpisania, więc próg czasu jest o połowę dłuższy.
@@ -330,6 +347,7 @@
     let uwagi = '';
     if (r && !nieWiem && !ok) uwagi = okI ? 'iloraz dobrze, reszta inna' : okR ? 'reszta dobrze, iloraz inny' : 'iloraz i reszta inne';
     if (r && !nieWiem && Number(wpisaneR) >= b.d.a) uwagi += (uwagi ? '; ' : '') + 'reszta nie mniejsza od dzielnika';
+    if (szybko) uwagi += (uwagi ? '; ' : '') + 'na szybko';
     B.dodajOdpowiedz({
       ts: teraz, sesja: sesjaId, faza, id: b.d.id, tresc,
       poprawna: r ? `${poprawna} r. ${poprawnaR}` : poprawna,
@@ -363,7 +381,7 @@
       $('karta').classList.add('pokaz');
       wpisane = String(poprawna); if (r) wpisaneR = String(poprawnaR);
       pokazWpisane();
-      $('informacja').textContent = nieWiem ? 'Nic się nie stało. Tyle to jest.' : 'Tyle to jest. Wróci za chwilę.';
+      info(nieWiem ? 'Nic się nie stało. Tyle to jest.' : 'Tyle to jest. Wróci za chwilę.');
       $('sposob').textContent = r
         ? `${b.d.a} × ${poprawna} = ${b.d.a * poprawna}, a do ${b.d.a * poprawna + poprawnaR} zostaje ${poprawnaR}.`
         : S.sposob(b.d, b.w.odwroc);
@@ -413,7 +431,7 @@
     for (const t of kartka) { const li = document.createElement('li'); li.textContent = t; lista.appendChild(li); }
     $('koniec-kartka').hidden = !kartka.length;
     $('koniec-punkty').textContent = pkt.punkty > 0
-      ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.`
+      ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.${pkt.polowa ? ' Tym razem połowa, bo kilka odpowiedzi poszło na szybko, bez myślenia.' : ''}`
       : pkt.powod === 'limit' ? 'Punkty na dziś już są w słoiku. To ćwiczenie i tak się liczy.'
         : 'Sesja była krótka, więc tym razem bez punktów.';
     pokaz('koniec');
@@ -838,6 +856,7 @@
     naglowekTabeli();
     pokaz('rodzice');
     const wszystkie = await B.odpowiedzi();
+    panelZgadywania(S.progZgadywania(wszystkie));
     ostatnieOdpowiedzi = wszystkie.slice(-30).reverse(); // mniej więcej jeden dzień; wszystkie są w tabeli dla Excela
     wierszeTabeli();
   }
@@ -997,7 +1016,14 @@
       return;
     }
     window.print();
-  }  function panelKartki() {
+  }  function panelZgadywania(p) {
+    const s = (p.ms / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    $('zgadywanie-info').textContent = p.zDanych
+      ? `Zgadywanie to zła odpowiedź szybsza niż ${s} s, czyli niż 10% najszybszych z ${p.dobrych} dobrych odpowiedzi. Od trzeciego w sesji połowa punktów. „Nie wiem” i wolne pomyłki nic nie kosztują.`
+      : `Zgadywanie to zła odpowiedź szybsza niż ${s} s. Od 20 dobrych odpowiedzi próg liczy się z jej czasów (teraz ${p.dobrych}). Od trzeciego w sesji połowa punktów.`;
+    $('u-zgadywanie').value = stan.ustawienia.polowaZaZgadywanie === false ? 'nie' : 'tak';
+  }
+  function panelKartki() {
     const k = (stan.kartki || []).slice(-1)[0];
     $('kartka-wynik').hidden = !k;
     if (!k) { $('kartka-porownanie').textContent = ''; return; }
@@ -1082,6 +1108,11 @@
     });
     $('koniec-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     $('kartka-drukuj').addEventListener('click', drukujKartke);
+    $('u-zgadywanie').addEventListener('change', ev => {
+      const przed = { polowaZaZgadywanie: stan.ustawienia.polowaZaZgadywanie !== false };
+      stan.ustawienia.polowaZaZgadywanie = ev.target.value === 'tak'; zapisz();
+      zmianaUstawien('zmiana punktów za zgadywanie', przed, { polowaZaZgadywanie: stan.ustawienia.polowaZaZgadywanie });
+    });
     $('kartka-dobrze').addEventListener('change', ev => {
       const k = (stan.kartki || []).slice(-1)[0]; if (!k) return;
       const n = Math.round(Number(ev.target.value)), przed = k.dobrze;
