@@ -62,13 +62,28 @@
   }
   let idKlasowki = null;
 
-  /** Pula działań jednego rodzaju sesji: 'tabliczka' (100), 'reszta' (72) albo 'klasowka' (48). */
-  function pula(rodzaj) { return rodzaj === 'reszta' ? reszty() : rodzaj === 'klasowka' ? klasowka() : wszystkie(); }
+  /** Pula działań jednego rodzaju sesji: 'tabliczka' (100), 'reszta' (72), 'klasowka' (48), a od 29.11.2026 z wyboru rodziców
+   *  dla „Ćwicz” (Jacek: „przełączać np. z ćwiczenia na start mnożenia na dzielenie”): 'mnozenie' (36), 'dzielenie' (64)
+   *  i 'polowa' (16 połówek od 10 do 40). Działania są te same co w „Ćwicz”, więc postęp jest wspólny. */
+  function pula(rodzaj) {
+    if (rodzaj === 'reszta') return reszty();
+    if (rodzaj === 'klasowka') return klasowka();
+    if (rodzaj === 'mnozenie') return wszystkie().filter(d => d.typ === 'm');
+    if (rodzaj === 'dzielenie') return wszystkie().filter(d => d.typ === 'd');
+    if (rodzaj === 'polowa') return klasowka().filter(d => d.typ === 'h');
+    return wszystkie();
+  }
   function zPuli(id, rodzaj) {
     if (rodzaj === 'reszta') return String(id).startsWith('r:');
     if (rodzaj === 'klasowka') { if (!idKlasowki) idKlasowki = new Set(klasowka().map(d => d.id)); return idKlasowki.has(String(id)); }
+    if (rodzaj === 'mnozenie') return /^m:/.test(String(id));
+    if (rodzaj === 'dzielenie') return /^d:/.test(String(id));
+    if (rodzaj === 'polowa') return /^h:/.test(String(id));
     return /^[md]:/.test(String(id));
   }
+  /** Co ćwiczy „Ćwicz” według wyboru rodziców (ustawienie cwicz): samo dobiera, mnożenie, dzielenie, połowa, przed klasówką. */
+  const CWICZ = { samo: 'tabliczka', mnozenie: 'mnozenie', dzielenie: 'dzielenie', polowa: 'polowa', klasowka: 'klasowka' };
+  function rodzajCwicz(ustawienia) { return CWICZ[(ustawienia && ustawienia.cwicz) || 'samo'] || 'tabliczka'; }
 
   function dzialanie(id) {
     const [typ, x, y] = String(id).split(':');
@@ -692,7 +707,8 @@
       zdania.push(`Masz już pewne: ${nazwy.slice(0, -1).join(', ')}${nazwy.length > 1 ? ' i ' : ''}${nazwy[nazwy.length - 1]}${reszta > 0 ? ` i jeszcze ${reszta}` : ''}.`);
     }
     if (seria >= 3) zdania.push(`Najdłuższa seria: ${seria} dobrze z rzędu.`);
-    if (s.faza === 'sprawdzian') zdania.push(s.rodzaj === 'reszta' ? `Sprawdzone już ${widziane} z ${lista.length} rodzin dzielenia z resztą.` : `Sprawdzone już ${widziane} ze 100 działań.`);
+    const CZEGO = { reszta: 'rodzin dzielenia z resztą', mnozenie: 'mnożeń', dzielenie: 'dzieleń', polowa: 'połówek' };
+    if (s.faza === 'sprawdzian') zdania.push(CZEGO[s.rodzaj] ? `Sprawdzone już ${widziane} z ${lista.length} ${CZEGO[s.rodzaj]}.` : `Sprawdzone już ${widziane} ze 100 działań.`);
     if (s.rodzaj === 'klasowka') zdania.push(`Przed klasówką przećwiczone już ${widziane} z ${lista.length} działań.`);
     if (!zdania.length) zdania.push(dobrze > 0 ? `Dobrze: ${dobrze}. Każde ćwiczenie się liczy.` : 'Dziś było trudno. Jutro pójdzie łatwiej, bo już to widziałaś.');
     return { pytan: s.odpowiedzi.length, dobrze, seria, awanse, widziane, zdania };
@@ -710,10 +726,12 @@
     // Punkt mniej za pomyłkę (28.11.2026, Jacek: „co ty się tak boisz zabrać 1 czy 2 punkty symbolicznie”): od pomyłki nr
     // pomylekBezKary + 1 każda zła pierwsza odpowiedź zabiera 1 punkt z tej sesji, ale sesja daje najmniej 5. „Nie wiem” nic
     // nie kosztuje. Słupek bez kary (pomyłka w kroku to nauka). Zebranych punktów nigdy nie odejmujemy.
-    const pomylek = s.odpowiedzi.filter(o => !o.ok && !o.nieWiem).length;
+    // bezKary: odpowiedź po „Pomóż mi”, które świeciło przy znanym kłopocie (29.11.2026: pomoc z podświetlenia nic nie kosztuje).
+    const pomylek = s.odpowiedzi.filter(o => !o.ok && !o.nieWiem && !o.bezKary).length;
     const bez = Number.isFinite(ust.pomylekBezKary) ? ust.pomylekBezKary : 2;
     if (ust.punktZaPomylke === false || !s.rodzaj || s.rodzaj === 'slupek' || pomylek <= bez) return { punkty: ust.punktyZaSesje, powod: 'sesja', kara: 0, pomylek };
-    const punkty = Math.max(Math.min(5, ust.punktyZaSesje), ust.punktyZaSesje - (pomylek - bez));
+    // Najmniej połowa (w górę): 5 z 10 punktów, od 29.11.2026 7 z 13 Robuxów.
+    const punkty = Math.max(Math.ceil(ust.punktyZaSesje / 2), ust.punktyZaSesje - (pomylek - bez));
     return { punkty, powod: 'sesja', kara: ust.punktyZaSesje - punkty, pomylek };
   }
 
@@ -968,6 +986,96 @@
     return st;
   }
 
+  // --- Robuxy zamiast słoika (29.11.2026) ------------------------------------------------------
+  // Jacek przez „Matma Mai”: „słoik jest zbyt skomplikowany – robimy po prostu same Robuxy”. Licznik w Robuxach, stopnie wypłaty,
+  // a każda wypłata zeruje licznik (reszta przepada, to zachęta do czekania). Od 800 wypłata wymaga hasła od rodziców.
+  // Tempo to samo co w punktach: × 4/3, czyli 13 Robuxów za sesję i około 40 za pełny dzień.
+  const PROGI_WYPLAT = Object.freeze([40, 80, 400, 800, 1000, 1200, 1700, 3150]);
+  const HASLO_OD = 800;
+  const HASLO_DOMYSLNE = 'Bardzo Cię Kochamy!';
+  /** Skala Robuxów (Jacek, 29.11.2026: „cały zakres do tej maksymalnej liczby … z przystankami, kreseczkami”): miejsce przystanku i
+   *  od lewej to (i + 0,5)/8, więc przystanki stoją co tyle samo, a ich liczby się nie zlewają (w prawdziwej skali 40 to 1% z 3150).
+   *  Między przystankami liniowo, od 0 na lewym brzegu; ponad 3150 licznik stoi na ostatnim przystanku. */
+  function miejscePrzystanku(i, k = PROGI_WYPLAT.length) { return (i + 0.5) / k; }
+  function naSkali(n, progi = PROGI_WYPLAT) {
+    if (!(n > 0)) return 0;
+    let v0 = 0, x0 = 0;
+    for (let i = 0; i < progi.length; i++) {
+      const x = miejscePrzystanku(i, progi.length);
+      if (n <= progi[i]) return x0 + (n - v0) / (progi[i] - v0) * (x - x0);
+      v0 = progi[i]; x0 = x;
+    }
+    return x0;
+  }
+  /** Stan licznika z historii: suma wpisów od ostatniej wypłaty (wypłata zeruje), nigdy poniżej zera. */
+  function licznik(historia) {
+    let n = 0;
+    for (const w of historia || []) n = w.powod === 'wyplata' ? 0 : n + (Number(w.zmiana) || 0);
+    return Math.max(0, n);
+  }
+  /** Hasło bez wielkości liter, polskich znaków, interpunkcji i spacji: „bardzo cie kochamy” = „Bardzo Cię Kochamy!”. */
+  function hasloProste(t) { return String(t || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function hasloRowne(wpisane, haslo) { const h = hasloProste(haslo || HASLO_DOMYSLNE); return h.length > 0 && hasloProste(wpisane) === h; }
+  /** Zapis w punktach (wersja 1) na Robuxy (wersja 2). Każdy wpis × 4/3 w górę, więc Maja nic nie traci, a ten sam wpis daje
+   *  na każdym urządzeniu tę samą liczbę (wspólne postępy łączą wpisy po treści). Ustawienia × 4/3 zaokrąglone: 10 punktów za
+   *  sesję to 13 Robuxów. Cel słoika znika, a hasło do wypłat dostaje wartość domyślną. Nie zmienia podanego stanu. */
+  function naRobuxy(s0) {
+    if (!s0 || s0.wersja !== 1) return s0;
+    const s = JSON.parse(JSON.stringify(s0));
+    const wGore = v => Math.ceil((Number(v) || 0) * 4 / 3);
+    const sl = s.sloik = s.sloik || { punkty: 0, historia: [] };
+    sl.historia = (sl.historia || []).map(w => ({ ...w, zmiana: wGore(w.zmiana) }));
+    if (Array.isArray(sl.usuniete)) sl.usuniete = sl.usuniete.map(k => {
+      const c = String(k).split('|');
+      if (c[0] !== 'premia' && c.length >= 4 && /^-?\d+$/.test(c[1])) c[1] = String(wGore(c[1]));
+      return c.join('|');
+    });
+    sl.punkty = licznik(sl.historia);
+    s.sesje = (s.sesje || []).map(x => ({ ...x, punkty: wGore(x.punkty) }));
+    const u = s.ustawienia = s.ustawienia || {};
+    for (const k of ['punktyZaSesje', 'premiaPewne', 'premiaDni']) if (typeof u[k] === 'number') u[k] = Math.min(100, Math.round(u[k] * 4 / 3));
+    delete u.celPunkty; delete u.celOpis;
+    if (typeof u.haslo !== 'string' || !u.haslo.trim()) u.haslo = HASLO_DOMYSLNE;
+    s.wersja = 2;
+    return s;
+  }
+
+  // --- Budżet na Robuxy w złotówkach (29.11.2026) ------------------------------------------------
+  // Jacek przez „Matma Mai”: „budżet na Robuxy w złotówkach, np. miesięczny (200 zł domyślnie), i żeby ubywało, jak Maja zdobywa,
+  // a obok total, ile już w ogóle wydaliśmy”. Każdy zdobyty Robux (sesja, premia, bonus) kosztuje cenę z ustawień (cena100Zl za
+  // 100 Robuxów, czyli tyle groszy za jeden). Nowy miesiąc zaczyna od pełnego budżetu. Gdy budżet się skończy, licznik stoi.
+  const MIESIACE = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
+  const MIESIACE_W = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
+  function kluczMiesiaca(ts) { const x = new Date(ts); return x.getFullYear() * 100 + x.getMonth() + 1; }
+  /** Pierwszy dzień następnego miesiąca (lokalna północ). */
+  function nowyMiesiac(teraz) { const x = new Date(teraz); return new Date(x.getFullYear(), x.getMonth() + 1, 1).getTime(); }
+  const zdobyty = w => w.powod !== 'wyplata' && w.powod !== 'wymiana' && (Number(w.zmiana) || 0) > 0;
+  const cenaZ = ust => (ust && Number.isFinite(ust.cena100Zl) && ust.cena100Zl > 0 ? ust.cena100Zl : 5);
+  /** Budżet bieżącego miesiąca: zdobyte w nim Robuxy, wydane i zostało w zł, ile Robuxów jeszcze się zmieści. */
+  function budzet(historia, teraz, ust) {
+    const zl = ust && Number.isFinite(ust.budzetZl) && ust.budzetZl >= 0 ? ust.budzetZl : 200, cena = cenaZ(ust), m = kluczMiesiaca(teraz);
+    const zdobyte = (historia || []).filter(w => zdobyty(w) && kluczMiesiaca(w.ts) === m).reduce((s, w) => s + Number(w.zmiana), 0);
+    const zostaloGr = zl * 100 - zdobyte * cena;
+    return { budzetZl: zl, cena100Zl: cena, zdobyte, wydaneZl: Math.round(zdobyte * cena) / 100, zostaloZl: Math.round(zostaloGr) / 100,
+      robuxow: Math.max(0, Math.floor(zostaloGr / cena + 1e-9)), miesiac: m };
+  }
+  /** Statystyki wypłat: razem od początku i miesiąc po miesiącu (od najnowszego): zdobyte, wypłacone Robuxy i wypłacone zł.
+   *  Wypłata ma swoją kwotę w zł z dnia wypłaty (pole zl); dawna wymiana ze słoika liczy się po dzisiejszej cenie. */
+  function statystykiWyplat(historia, ust) {
+    const cena = cenaZ(ust), m = new Map();
+    const wiersz = k => { if (!m.has(k)) m.set(k, { miesiac: k, zdobyte: 0, wyplacone: 0, gr: 0 }); return m.get(k); };
+    for (const w of historia || []) {
+      const r = wiersz(kluczMiesiaca(w.ts));
+      if (zdobyty(w)) r.zdobyte += Number(w.zmiana);
+      else if (w.powod === 'wyplata') { r.wyplacone += w.robuxy || 0; r.gr += Math.round(typeof w.zl === 'number' ? w.zl * 100 : (w.robuxy || 0) * cena); }
+      else if (w.powod === 'wymiana') { const n = -(Number(w.zmiana) || 0); r.wyplacone += n; r.gr += Math.round(n * cena); }
+    }
+    const miesiace = Array.from(m.values()).sort((a, b) => b.miesiac - a.miesiac).map(r => ({ miesiac: r.miesiac, zdobyte: r.zdobyte, wyplacone: r.wyplacone, zl: r.gr / 100 }));
+    const razem = { zdobyte: 0, wyplacone: 0, zl: 0 };
+    for (const r of miesiace) { razem.zdobyte += r.zdobyte; razem.wyplacone += r.wyplacone; razem.zl = Math.round((razem.zl + r.zl) * 100) / 100; }
+    return { razem, miesiace };
+  }
+
   // --- Wspólne postępy na kilku urządzeniach ---------------------------------------------------
   // Każde urządzenie trzyma cały stan i łączy go z kopiami z innych (Jacek przez „Matma Mai”, 28.11.2026: telefon Mai,
   // telefon Jacka, iPhone Kasi). Łączenie nie zależy od kolejności, a powtórzone niczego nie zmienia, więc ta sama
@@ -1022,8 +1130,15 @@
    *  i „Wyczyść wszystko” z nowszej zmiany. Wpis cofnięty na jednym urządzeniu (Ctrl+Z) znika na wszystkich.
    *  Ustawienia tego urządzenia zostają z pierwszego stanu. */
   function scalStany(a0, b0) {
-    if (!b0 || (b0.wersja !== undefined && b0.wersja !== 1)) return a0;
+    // Dziennik odpowiedzi jedzie obok stanu (pole dziennik) i łączy go scalDzienniki, a nie stan.
+    const bezDziennika = s => { if (!s || !s.dziennik) return s; const k = { ...s }; delete k.dziennik; return k; };
+    a0 = bezDziennika(a0); b0 = bezDziennika(b0);
+    // Wersja 1 (punkty, urządzenie przed 29.11.2026) najpierw zamienia się na Robuxy, a nieznana wersja nic nie zmienia.
+    const znana = s => !!s && (s.wersja === undefined || s.wersja === 1 || s.wersja === 2);
+    if (!znana(b0)) return a0;
+    b0 = naRobuxy(b0);
     if (!a0) return b0;
+    a0 = naRobuxy(a0);
     const pusta = { od: 0, kiedy: 0 };
     const cz = lepsze(a0.czystosc || pusta, b0.czystosc || pusta, c => c.kiedy || 0);
     const od = cz.od || 0;
@@ -1035,7 +1150,8 @@
         sesje: (s.sesje || []).filter(x => (x.start || 0) >= od), kartki: (s.kartki || []).filter(k => (k.ts || 0) >= od),
         sloik: { punkty: 0, historia: (sl.historia || []).filter(w => (w.ts || 0) >= od), usuniete: sl.usuniete || [] },
         slupek: { poziom: 1, gladkich: 0, zadan: 0, historia: ((s.slupek || {}).historia || []).filter(h => (h.ts || 0) >= od) },
-        pomoce: { rodziny: {}, czeka: [] }, zestaw: [], zestawRunda: 0 };
+        pomoce: { rodziny: {}, czeka: [] }, zestaw: [], zestawRunda: 0,
+        postepy: Object.fromEntries(Object.entries(s.postepy || {}).filter(([, w]) => (w.ts || 0) >= od)) };
     };
     const A = oczysc(a0), B = oczysc(b0);
     const W = lepsze(A, B, ostatniaAktywnosc, s => Object.keys(s.dzialania || {}).length);
@@ -1054,7 +1170,7 @@
       if (!byl || (w.ts || 0) < (byl.ts || 0)) wpisy.set(k, w);
     }
     const historia = Array.from(wpisy).filter(([k]) => !precz.has(k)).sort((x, y) => (x[1].ts || 0) - (y[1].ts || 0) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(x => x[1]);
-    const sloik = { punkty: Math.max(0, historia.reduce((s, w) => s + (Number(w.zmiana) || 0), 0)), historia };
+    const sloik = { punkty: licznik(historia), historia };
     if (usuniete.length) sloik.usuniete = usuniete;
     const najw = k => { const v = [sa[k], sb[k]].filter(x => typeof x === 'number'); return v.length ? Math.max(...v) : undefined; };
     if (najw('progPewnych') !== undefined) sloik.progPewnych = najw('progPewnych');
@@ -1087,11 +1203,141 @@
     const ustawienia = JSON.parse(JSON.stringify(U.ustawienia || W.ustawienia || {}));
     for (const k of LOKALNE_USTAWIENIA) { if (a0.ustawienia && k in a0.ustawienia) ustawienia[k] = a0.ustawienia[k]; else delete ustawienia[k]; }
 
-    const wynik = { ...W, wersja: 1, dzialania, sloik, sesje, slupek, kartki, pomoce: pw, zestaw: (W.zestaw || []).slice(), zestawRunda: Math.max(A.zestawRunda || 0, B.zestawRunda || 0), ustawienia };
+    // Procenty z początku dnia: z dwóch urządzeń zostaje wcześniejszy zapis tego dnia (sprzed ćwiczeń na którymkolwiek).
+    const pa0 = A.postepy || {}, pb0 = B.postepy || {}, postepy = {};
+    for (const k of unia(Object.keys(pa0), Object.keys(pb0)).sort().slice(-35)) {
+      const x = pa0[k], y = pb0[k];
+      postepy[k] = !x ? y : !y ? x : (x.ts || 0) !== (y.ts || 0) ? ((x.ts || 0) < (y.ts || 0) ? x : y) : (kanoniczny(x) <= kanoniczny(y) ? x : y);
+    }
+    const wynik = { ...W, wersja: 2, dzialania, sloik, sesje, slupek, kartki, pomoce: pw, zestaw: (W.zestaw || []).slice(), zestawRunda: Math.max(A.zestawRunda || 0, B.zestawRunda || 0), ustawienia, postepy };
+    if (!Object.keys(postepy).length) delete wynik.postepy;
     const uk = Math.max(A.ustawieniaKiedy || 0, B.ustawieniaKiedy || 0);
     if (uk) wynik.ustawieniaKiedy = uk; else delete wynik.ustawieniaKiedy;
     if (cz.kiedy) wynik.czystosc = { od: cz.od || 0, kiedy: cz.kiedy }; else delete wynik.czystosc;
     return wynik;
+  }
+
+  // --- Postępy w procentach (29.11.2026) --------------------------------------------------------
+  // Jacek przez „Matma Mai”: „szacunkowe ocenienie, ile całości w procentach do 100% ma z danej dziedziny”. Pewne działanie liczy
+  // się w całości, ćwiczone („uczy się”) w połowie, nowe i jeszcze niewidziane wcale; średnia po wszystkich działaniach dziedziny.
+  // Słupek: poziom 1 to 0%, a każde z dwóch gładkich zadań na poziomie to pół kroku, więc 2 gładkie na poziomie 5 to 100%.
+  const WAGA_STANU = { niewidziane: 0, nowe: 0, wolne: 0.5, pewne: 1, mistrz: 1 };
+  const DZIEDZINY = [['mnozenie', 'Mnożenie'], ['dzielenie', 'Dzielenie'], ['reszta', 'Z resztą'], ['slupek', 'Słupek'], ['polowa', 'Połowa']];
+  function procentDziedziny(stan, id) {
+    if (id === 'slupek') {
+      const s = (stan && stan.slupek) || {}, p = Math.min(NAJWYZSZY_POZIOM, Math.max(1, s.poziom || 1));
+      return Math.round(100 * (p - 1 + Math.min(2, s.gladkich || 0) / 2) / NAJWYZSZY_POZIOM);
+    }
+    const dz = (stan && stan.dzialania) || {}, lista = pula(id);
+    return Math.round(100 * lista.reduce((n, d) => n + WAGA_STANU[status(dz[d.id])], 0) / lista.length);
+  }
+  /** Dziedziny widoczne dla Mai: mnożenie i dzielenie zawsze, z resztą i słupek, gdy otwarte, połowa, gdy „Przed klasówką” widać. */
+  function procenty(stan) {
+    const u = (stan && stan.ustawienia) || {}, m = odblokowane((stan && stan.dzialania) || {}, u);
+    const jest = { mnozenie: true, dzielenie: true, reszta: m.reszta, slupek: m.slupek, polowa: (u.moduly || {}).klasowka !== 'nie' };
+    return DZIEDZINY.filter(([id]) => jest[id]).map(([id, nazwa]) => ({ id, nazwa, proc: procentDziedziny(stan, id) }));
+  }
+  /** Procenty z początku dnia (pole postepy: { RRRRMMDD: { ts, mnozenie, … } }): pierwsze otwarcie dnia zapisuje stan sprzed ćwiczeń.
+   *  Zwraca nowe postepy (35 ostatnich dni) albo null, gdy dzisiejszy zapis już jest. Nie zmienia stanu. */
+  function migawka(stan, teraz) {
+    const p = (stan && stan.postepy) || {}, k = String(kluczDnia(teraz));
+    if (p[k]) return null;
+    const w = { ts: teraz }; for (const [id] of DZIEDZINY) w[id] = procentDziedziny(stan, id);
+    const n = { ...p, [k]: w };
+    return Object.fromEntries(Object.keys(n).sort().slice(-35).map(x => [x, n[x]]));
+  }
+  /** Zmiana procentu dziedziny: dziś (od zapisu z początku dnia) i w tym tygodniu (od najstarszego zapisu z ostatnich 7 dni,
+   *  ale nie dzisiejszego); null, gdy nie ma z czym porównać. */
+  function zmianaProcentu(stan, id, teraz) {
+    const p = (stan && stan.postepy) || {}, teraz_ = procentDziedziny(stan, id), dzis = kluczDnia(teraz), od = kluczDnia(dodajDni(teraz, -6));
+    const d = p[String(dzis)], dni = Object.keys(p).map(Number).filter(k => k >= od && k < dzis).sort((a, b) => a - b);
+    const w = dni.length ? p[String(dni[0])] : null;
+    return { proc: teraz_, dzis: d && Number.isFinite(d[id]) ? teraz_ - d[id] : null, tydzien: w && Number.isFinite(w[id]) ? teraz_ - w[id] : null };
+  }
+  /** Znany kłopot (29.11.2026, Jacek: „gdy już wiemy, że z danym równaniem ustalony jest powtarzający się problem”): ten fakt
+   *  (mnożenie, odwrócone i oba dzielenia) miał w ostatnich 14 dniach co najmniej 2 złe pierwsze odpowiedzi albo „Nie wiem”,
+   *  a po ostatniej nie był jeszcze dobrze w dwa różne dni. Wtedy „Pomóż mi” świeci na zielono. */
+  function rodzinaFaktu(d) {
+    if (d.typ !== 'm' && d.typ !== 'd') return [d.id];
+    const a = d.typ === 'm' ? d.a : Math.min(d.a, d.b), b = d.typ === 'm' ? d.b : Math.max(d.a, d.b), p = a * b;
+    return Array.from(new Set([`m:${a}:${b}`, `d:${p}:${a}`, `d:${p}:${b}`]));
+  }
+  function znanyKlopot(dzialania, d, teraz) {
+    const od = kluczDnia(dodajDni(teraz, -13)), wpisy = [];
+    for (const id of rodzinaFaktu(d)) for (const h of ((dzialania || {})[id] || {}).historia || []) if (h.dzien >= od) wpisy.push(h);
+    const zle = wpisy.filter(h => !h.ok);
+    if (zle.length < 2) return false;
+    const ostatni = Math.max(...zle.map(h => h.dzien));
+    return new Set(wpisy.filter(h => h.ok && h.dzien > ostatni).map(h => h.dzien)).size < 2;
+  }
+
+  // --- Dziennik odpowiedzi i dzień po dniu (29.11.2026) -------------------------------------------
+  // Jacek przez „Matma Mai”: „dla rodzica … żeby można było wyświetlić z danego dnia, jak Mai szło – wszystkie zadania zobaczyć,
+  // jak odpowiadała”. Maja ćwiczy na swoim telefonie, Jacek patrzy na swoim, więc odpowiedzi z ostatnich 60 dni jadą razem
+  // z kopią stanu (pole dziennik) i dochodzą do IndexedDB każdego urządzenia. Odpowiedź rozpoznaje klucz czas|sesja|działanie|próba.
+  const DZIENNIK_DNI = 60;
+  function kluczOdpowiedzi(o) { return `${o.ts}|${o.sesja}|${o.id}|${o.proba || 1}`; }
+  const POLA_ODP = { ts: 'n', sesja: 's', faza: 's', id: 's', tresc: 's', poprawna: 'x', odpowiedz: 's', ok: 'b', nieWiem: 'b', ms: 'n',
+    powtorka: 'b', podpowiedz: 'b', uwagi: 's', proba: 'n', pomoc: 's', podswietlona: 'b' };
+  /** Odpowiedź z innego urządzenia: tylko znane pola i rozsądne typy; null, gdy to nie jest odpowiedź. */
+  function czystaOdpowiedz(o) {
+    if (!o || typeof o !== 'object' || !Number.isFinite(o.ts) || typeof o.id !== 'string' || typeof o.sesja !== 'string') return null;
+    const w = {};
+    for (const [k, t] of Object.entries(POLA_ODP)) {
+      const v = o[k];
+      if (v === undefined || v === null) continue;
+      if (t === 'n') { if (Number.isFinite(v)) w[k] = v; }
+      else if (t === 'b') w[k] = !!v;
+      else if (t === 's') { if (typeof v === 'string') w[k] = v.slice(0, 200); }
+      else if (typeof v === 'number' || typeof v === 'string') w[k] = typeof v === 'string' ? v.slice(0, 40) : v;
+    }
+    return w;
+  }
+  /** Odpowiedzi do wysłania: z ostatnich 60 dni (od lokalnej północy), spod ostatniego „Wyczyść wszystko” (od), bez powtórzeń, po czasie. */
+  function dziennikDoWysylki(lista, teraz, od = 0) {
+    const granica = Math.max(od || 0, dodajDni(teraz, -DZIENNIK_DNI)), m = new Map();
+    for (const o of lista || []) { const c = czystaOdpowiedz(o); if (c && c.ts >= granica) m.set(kluczOdpowiedzi(c), c); }
+    return Array.from(m.entries()).sort((a, b) => a[1].ts - b[1].ts || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
+  }
+  function scalDzienniki(a, b, teraz, od) { return dziennikDoWysylki((a || []).concat(b || []), teraz, od); }
+  /** Skrót wysyłanej kopii: stan i klucze odpowiedzi, więc urządzenie z nowymi odpowiedziami wysyła, a to samo nie idzie dwa razy. */
+  function skrotWysylki(stan, dziennik) { return skrot(`${skrotStanu(stan)}|${(dziennik || []).map(kluczOdpowiedzi).sort().join('\n')}`); }
+
+  /** Sesje z dziennika po kolei: zadanie to pierwsza odpowiedź, a kolejne próby (proba ≥ 2, od 29.11.2026) dołączają do niej.
+   *  Rodzaj i koniec bierze z listy sesji stanu, gdy jest, a czas bez końca (przerwana sesja) do ostatniej odpowiedzi. */
+  function sesjeDziennika(lista, sesje = []) {
+    const znane = new Map((sesje || []).map(s => [s.id, s])), m = new Map();
+    for (const o of (lista || []).filter(x => x && Number.isFinite(x.ts) && x.id).sort((a, b) => a.ts - b.ts)) {
+      const sid = String(o.sesja || `s${o.ts}`);
+      if (!m.has(sid)) {
+        const st = Number(sid.slice(1)), zs = znane.get(sid);
+        m.set(sid, { id: sid, start: Number.isFinite(st) && st > 0 && st <= o.ts ? st : o.ts, koniec: zs && zs.koniec, ostatni: o.ts, zadania: [],
+          rodzaj: (zs && zs.rodzaj) || (/^poziom/.test(String(o.faza)) ? 'slupek' : /^r:/.test(o.id) ? 'reszta' : 'tabliczka') });
+      }
+      const s = m.get(sid);
+      s.ostatni = Math.max(s.ostatni, o.ts);
+      const proba = { odpowiedz: o.odpowiedz === undefined ? '' : String(o.odpowiedz), ok: !!o.ok, nieWiem: !!o.nieWiem, ms: Number.isFinite(o.ms) ? o.ms : null, pomoc: o.pomoc || '' };
+      if (o.proba > 1) {
+        const z = s.zadania.slice().reverse().find(x => x.id === o.id);
+        if (z) { z.proby.push(proba); continue; }
+      }
+      s.zadania.push({ id: o.id, ts: o.ts, tresc: o.tresc || o.id, poprawna: o.poprawna, faza: o.faza || '', uwagi: o.uwagi || '', podpowiedz: !!o.podpowiedz,
+        podswietlona: !!o.podswietlona, powtorka: !!o.powtorka, proby: [proba] });
+    }
+    return Array.from(m.values()).map(s => ({ ...s, minut: Math.max(1, Math.round(((s.koniec || s.ostatni) - s.start) / 60000)) })).sort((a, b) => a.start - b.start);
+  }
+  /** Dni od najnowszego: sesje, minuty, zadania i ile dobrze za pierwszym razem (bez pomocy przed odpowiedzią). */
+  function dniDziennika(lista, sesje) {
+    const dni = new Map();
+    for (const s of sesjeDziennika(lista, sesje)) {
+      const k = kluczDnia(s.start);
+      if (!dni.has(k)) dni.set(k, { dzien: k, ts: poczatekDnia(s.start), sesje: [] });
+      dni.get(k).sesje.push(s);
+    }
+    return Array.from(dni.values()).sort((a, b) => b.dzien - a.dzien).map(d => {
+      const zad = d.sesje.flatMap(s => s.zadania), dobrze = zad.filter(z => z.proby[0].ok && !z.podpowiedz).length;
+      return { ...d, sesji: d.sesje.length, minut: d.sesje.reduce((n, s) => n + s.minut, 0), zadan: zad.length, dobrze, proc: zad.length ? Math.round(100 * dobrze / zad.length) : 0 };
+    });
   }
 
   // --- Eksport do Excela -------------------------------------------------------------------
@@ -1131,6 +1377,10 @@
     odblokowane, POZIOMY_SLUPKA, NAJWYZSZY_POZIOM, slupek, zadanieSlupek, rodzajPomylki, poZadaniuSlupek,
     ukladSlupka, pytanieKroku, wyjasnienieKroku,
     LOKALNE_USTAWIENIA, kanoniczny, skrot, doWysylki, skrotStanu, ostatniaAktywnosc, maTresc, kluczWpisu, scalStany,
+    PROGI_WYPLAT, HASLO_OD, HASLO_DOMYSLNE, licznik, hasloRowne, naRobuxy, rodzajCwicz, miejscePrzystanku, naSkali,
+    MIESIACE, MIESIACE_W, kluczMiesiaca, nowyMiesiac, budzet, statystykiWyplat,
+    DZIEDZINY, procentDziedziny, procenty, migawka, zmianaProcentu, rodzinaFaktu, znanyKlopot,
+    DZIENNIK_DNI, kluczOdpowiedzi, czystaOdpowiedz, dziennikDoWysylki, scalDzienniki, skrotWysylki, sesjeDziennika, dniDziennika,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Silnik;
   else globalThis.Silnik = Silnik;

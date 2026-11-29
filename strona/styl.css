@@ -236,12 +236,37 @@ select.pole { appearance: none; -webkit-appearance: none; background-image: line
 .kartka[hidden] { display: none; }
 .kartka h2 { margin: 0; font-size: var(--t-tresc); font-weight: 600; }
 .kartka-lista { margin: 8px 0 0; padding: 0; list-style: none; font-size: clamp(28px, 8vw, 36px); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.sloik-rysunek {
-  width: 140px; height: 180px; margin: 24px 0 8px; border: 4px solid var(--obwodka); border-top-width: 10px;
-  border-radius: 18px 18px 34px 34px; position: relative; overflow: hidden; background: var(--karta);
-}
-/* Punkty mają jeden kolor wszędzie: ten sam zielony co pasek na kafelku Słoik. */
-.sloik-wypelnienie { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--dobrze); transition: height .6s ease; }
+/* Skala Robuxów (29.11.2026, Jacek: „cały zakres do tej maksymalnej liczby … z przystankami, kreseczkami”): tor od 0 do 3150,
+ * przystanki co tyle samo (S.miejscePrzystanku), kreska i liczba przy każdym. Tor kończy się na ostatnim przystanku (15/16 szerokości).
+ * Osiągnięty przystanek: ciemniejsza kreska i pogrubiona liczba, więc kolor nie mówi sam. */
+.skala { position: relative; display: block; width: 100%; height: 52px; margin-top: 20px; }
+.skala-tor { position: absolute; left: 0; top: 8px; width: 93.75%; height: 12px; border-radius: 6px; background: var(--pole); box-shadow: inset 0 0 0 1px var(--obwodka); overflow: hidden; }
+.skala-pasek { display: block; height: 100%; width: 0; background: var(--dobrze); border-radius: 6px; transition: width .4s ease; }
+.skala-kreska { position: absolute; top: 2px; width: 2px; height: 24px; margin-left: -1px; border-radius: 1px; background: var(--drugi); }
+.skala-kreska.osiagniety { background: var(--tekst); }
+.skala-opis { position: absolute; top: 32px; transform: translateX(-50%); font-size: var(--t-drugi); line-height: 1; color: var(--drugi); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.skala-opis.osiagniety { color: var(--tekst); font-weight: 700; }
+/* Na wąskim telefonie (360 px) czterocyfrowe liczby co 41 px by się skleiły: 13 px, nie mniej niż 12 (czytelność). */
+@media (max-width: 419.98px) { .skala-opis { font-size: 13px; } }
+/* Na kafelku startu ta sama skala, mniejsza i bez liczb (liczby mówi opis kafelka). */
+.skala-mala { height: 16px; margin-top: 8px; }
+.skala-mala .skala-tor { top: 4px; height: 8px; border-radius: 4px; }
+.skala-mala .skala-kreska { top: 0; height: 16px; }
+/* Robuxy (29.11.2026): stopnie wypłaty to rząd równych pigułek Wzornika, 4 w rzędzie (siatka: 4 po 3 kolumny). Stopień, którego
+ * licznik jeszcze nie osiągnął, jest przygaszony, a wybrany ma pierścień (aria-pressed). Kolejność stała, bo to skala liczb. */
+.progi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 20px; }
+.progi .wz-przycisk { --p-wys: 48px; min-width: 0; padding: 0 8px; font-size: var(--t-tresc); font-weight: 600; font-variant-numeric: tabular-nums; touch-action: manipulation; }
+/* Wybrany stopień: co wypłata zrobi z licznikiem, hasło od 800 i „Wypłać”. Blok z ramką. */
+.wyplata { margin: 16px 0 0; padding: 16px 20px; background: var(--karta); border: 1px solid var(--obwodka); border-radius: var(--promien); }
+.wyplata[hidden] { display: none; }
+.wyplata-opis { margin: 0; font-size: var(--t-tresc); }
+.wyplata .pole-etykieta { margin-top: 12px; }
+/* Budżet na Robuxy (29.11.2026): wniosek na górze zakładki, większym krojem. Tabela miesięcy w ramce, liczby do prawej. */
+.budzet-info { margin: 0; font-size: var(--t-tresc); font-weight: 600; }
+.ramka-blok { border: 1px solid var(--obwodka); border-radius: var(--promien); padding: 0 12px; background: var(--karta); margin: 8px 0 12px; }
+.ramka-blok .tabela tr:last-child td { border-bottom: 0; }
+.ramka-blok[hidden] { display: none; }
+.tabela :is(th, td).liczba { text-align: right; }
 
 /* Formularze */
 /* Etykieta 8 px nad polem, 16 px od poprzedniego pola: w grupie ciaśniej niż między grupami. */
@@ -306,7 +331,7 @@ h1, h2 { text-wrap: balance; }
 .siatka th { font-size: var(--t-drugi); color: var(--drugi); font-weight: 600; padding: 0 4px; white-space: nowrap; }
 .siatka td {
   /* Kratka rośnie z oknem: na Redmi (830 px) 35 px, żeby nad siatką zmieściło się zdanie „Teraz ćwiczy”, na iPadzie i w oknie Windows 44 px. */
-  width: 64px; height: clamp(34px, 4.2vh, 44px); text-align: center; border-radius: 8px; background: var(--pole);
+  width: 64px; height: clamp(30px, 3.7vh, 44px); text-align: center; border-radius: 8px; background: var(--pole);
   font-size: var(--t-drugi); font-weight: 600; line-height: 1.15; color: var(--tekst);
 }
 .siatka td small { display: block; font-size: var(--t-dane); font-weight: 400; }
@@ -377,6 +402,71 @@ h1, h2 { text-wrap: balance; }
   .ccc .kreska { height: 30px; border-bottom: 1.5px solid #1d1d1f; }
   .druk .druk-klucz { margin-top: 32px; font-size: 11px; color: #636366; transform: rotate(180deg); }
 }
+/* Procent na dziedzinę (29.11.2026): liczba, pasek tym samym zielonym co Robuxy i zdanie, jak liczony. */
+.proc { margin: 0 0 4px; }
+/* Niski telefon (Redmi Jacka 407 × 830): siatka ciaśniej o 1 px, żeby zakładka z procentem mieściła się bez przewijania. */
+@media (max-height: 880px) { .siatka { border-spacing: 3px; } }
+#rodzice-sesje:empty { display: none; }
+.proc:empty { display: none; }
+.proc-gora { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.proc-zmiana { font-size: var(--t-drugi); color: var(--drugi); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.proc-liczba { font-size: var(--t-tresc); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.proc-pasek { flex: 1 1 80px; height: 8px; border-radius: 4px; background: var(--pole); box-shadow: inset 0 0 0 1px var(--obwodka); overflow: hidden; }
+.proc-pasek > span { display: block; height: 100%; background: var(--dobrze); border-radius: 4px; }
+.proc-opis { margin: 4px 0 0; font-size: var(--t-drugi); color: var(--drugi); }
+/* Moje postępy i Dzień po dniu: zwykłe ekrany z „Wróć”, bloki w ramkach. */
+.ekran-dni { max-width: 760px; }
+.moja-dziedzina { margin: 12px 0 0; padding: 12px 16px; background: var(--karta); border: 1px solid var(--obwodka); border-radius: var(--promien); touch-action: pan-y; }
+.moja-dziedzina h2 { margin: 0 0 8px; }
+.moja-dziedzina .siatka-ramka { margin-top: 8px; }
+/* Siatka dla Mai: bez czasu w kratkach (zostaje znak stanu), żeby na telefonie 360 px nie wystawała w bok. */
+.moja-dziedzina .siatka { border-spacing: 3px; }
+.moja-dziedzina .siatka td small > span[aria-hidden="true"]:not(.znak) { display: none; }
+@media (max-width: 419.98px) {
+  .moja-dziedzina { padding: 12px 8px; }
+  .moja-dziedzina .siatka td, .moja-dziedzina .siatka th { font-size: 13px; }
+  .moja-dziedzina .siatka th { padding: 0 2px; }
+}
+/* Start z siedmioma kafelkami: niższe kafelki i ciaśniej, bez przewijania na telefonie (data-ile z odswiezStart). */
+.kafle[data-ile="7"] { gap: 8px; }
+.kafle[data-ile="7"] .kafel:not(.kafel-glowny) { min-height: 64px; padding-block: 12px; }
+.kafle[data-ile="7"] .kafel-glowny { min-height: clamp(88px, 11vh, 132px); }
+.moja-dziedzina > .drugi { margin: 8px 0 0; }
+#legenda-moje { margin-top: 16px; }
+.przycisk-dni { width: 100%; margin-bottom: 12px; }
+.dni-lista { display: grid; gap: 8px; }
+.dni-lista[hidden], #dzien-sesje[hidden] { display: none; }
+.dzien-wiersz { --p-promien: var(--promien); display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; white-space: normal; font-weight: 400; padding: 8px 16px; min-height: 64px; touch-action: manipulation; }
+.przycisk-dni.dzien-wiersz { min-height: 48px; font-weight: 600; }
+.dzien-lewo { display: grid; gap: 2px; min-width: 0; }
+.dzien-data { font-weight: 600; }
+.dzien-opis, .dzien-wynik { font-size: var(--t-drugi); color: var(--drugi); }
+.dzien-wynik { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sesja-dnia { margin: 12px 0 0; padding: 12px 16px; background: var(--karta); border: 1px solid var(--obwodka); border-radius: var(--promien); }
+.sesja-dnia h2 { margin: 0; }
+.sesja-dnia > .drugi { margin: 4px 0 0; }
+.zadania-dnia { list-style: none; margin: 8px 0 0; padding: 0; }
+.zadania-dnia li { padding: 8px 0; border-top: 1px solid var(--obwodka); }
+.z-wiersz { display: flex; align-items: baseline; gap: 12px; }
+.z-tresc { font-weight: 600; flex: none; font-variant-numeric: tabular-nums; }
+.z-proby { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.z-czas { font-size: var(--t-drugi); color: var(--drugi); white-space: nowrap; }
+.z-uwagi { font-size: var(--t-drugi); color: var(--drugi); margin-top: 2px; }
+.proba-ok { color: var(--dobrze); font-weight: 600; }
+.proba-zle { color: var(--niszczy); font-weight: 600; }
+.proba-nie { color: var(--drugi); }
+/* Zielona „Pomóż mi” przy znanym kłopocie (29.11.2026): pastel z pierścieniem i żarówka (kolor nigdy sam), jedno tętnienie
+ * przy pokazaniu działania, potem spokój. Napis bez zmian. */
+.ikona-zarowka { display: none; width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#podpowiedz.pomoc-swieci { --p-tlo: color-mix(in srgb, var(--dobrze) 16%, var(--karta)); box-shadow: inset 0 0 0 2px var(--dobrze), var(--wz-szklo-brzeg), var(--p-cien); gap: 6px; }
+#podpowiedz.pomoc-swieci .ikona-zarowka { display: block; }
+#podpowiedz.pomoc-tetni { animation: pomoc-tetno .9s ease-out 1; }
+@keyframes pomoc-tetno {
+  0% { box-shadow: inset 0 0 0 2px var(--dobrze), 0 0 0 0 color-mix(in srgb, var(--dobrze) 55%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px var(--dobrze), 0 0 0 12px transparent; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+  /* Sygnał stanu zostaje także przy wyłączonych animacjach (Jacek ma je wyłączone w Windows i chce widzieć sygnały). */
+  #podpowiedz.pomoc-tetni { animation: pomoc-tetno .9s ease-out 1 !important; }
 }

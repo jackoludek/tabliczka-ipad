@@ -7,11 +7,13 @@
   const NAZWA_DB = 'tabliczka';
   // Kopia sprzed „Wyczyść wszystko” (jedna, ostatnia): stan w localStorage, odpowiedzi w osobnej bazie.
   const KLUCZ_KOPII = 'tabliczka:kopia-przed-wyczyszczeniem';
+  // Zapis w punktach sprzed Robuxów (29.11.2026), jeden, na wszelki wypadek.
+  const KLUCZ_PRZED_ROBUXAMI = 'tabliczka:stan:przed-robuxami';
   const NAZWA_KOPII = 'tabliczka-kopia';
 
   function domyslne() {
     return {
-      wersja: 1,
+      wersja: 2, // 2: Robuxy (od 29.11.2026), 1: punkty w słoiku (Silnik.naRobuxy)
       dzialania: {},
       sloik: { punkty: 0, historia: [] },
       sesje: [],
@@ -22,8 +24,10 @@
       slupek: { poziom: 1, gladkich: 0, zadan: 0 },
       ustawienia: {
         // Imię wpisują rodzice w aplikacji; strona jest publiczna, więc domyślnie bez imienia.
-        imie: '', punktyZaSesje: 10, sesjiDziennie: 3, celPunkty: 300, celOpis: '400 Robuxów', pin: '', sloik2: true,
-        premiaPewne: 10, premiaDni: 10, przyDoroslym: false, punktZaPomylke: true, pomylekBezKary: 2,
+        // Robuxy (29.11.2026): 13 za sesję, 3 sesje dziennie, premie po 13, hasło do wypłat od 800. cwicz: co ćwiczy „Ćwicz”.
+        imie: '', punktyZaSesje: 13, sesjiDziennie: 3, pin: '', sloik2: true, haslo: 'Bardzo Cię Kochamy!', cwicz: 'samo',
+        premiaPewne: 13, premiaDni: 13, przyDoroslym: false, punktZaPomylke: true, pomylekBezKary: 2,
+        budzetZl: 200, cena100Zl: 5, // budżet na Robuxy na miesiąc i cena 100 Robuxów, w zł (29.11.2026)
         moduly: { reszta: 'auto', slupek: 'auto', klasowka: 'tak' }, zadanSlupka: 3,
       },
     };
@@ -31,18 +35,21 @@
 
   function wczytajStan() {
     try {
-      const s = JSON.parse(localStorage.getItem(KLUCZ) || 'null');
+      const surowy = localStorage.getItem(KLUCZ);
+      let s = JSON.parse(surowy || 'null');
       if (s && s.wersja === 1) {
+        // Słoik od 28.11.2026: 3 sesje dziennie zamiast dawnych 2; raz, i tylko dawna wartość domyślna.
+        const u0 = s.ustawienia = s.ustawienia || {};
+        if (!u0.sloik2) { if (u0.sesjiDziennie === 2) u0.sesjiDziennie = 3; u0.sloik2 = true; }
+        // Robuxy od 29.11.2026: punkty × 4/3 w górę, więc nic nie przepada. Zapis sprzed zmiany zostaje obok.
+        try { localStorage.setItem(KLUCZ_PRZED_ROBUXAMI, surowy); } catch (e) { /* brak miejsca */ }
+        s = globalThis.Silnik.naRobuxy(s);
+        zapiszStan(s);
+      }
+      if (s && s.wersja === 2) {
         const d = domyslne();
         const u = { ...d.ustawienia, ...(s.ustawienia || {}) };
         u.moduly = { ...d.ustawienia.moduly, ...((s.ustawienia && s.ustawienia.moduly) || {}) };
-        // Słoik od 28.11.2026 (Jacek, przez Matma Mai): 3 sesje dziennie z punktami, 400 Robuxów za 300 punktów.
-        // Raz zmienia tylko dawne wartości domyślne, a własne ustawienia rodziców zostawia. Uzbierane punkty zostają.
-        if (!(s.ustawienia && s.ustawienia.sloik2)) {
-          if (u.sesjiDziennie === 2) u.sesjiDziennie = 3;
-          if (u.celPunkty === 200 && /800/.test(String(u.celOpis))) { u.celPunkty = 300; u.celOpis = '400 Robuxów'; }
-          u.sloik2 = true;
-        }
         return { ...d, ...s, sloik: { ...d.sloik, ...(s.sloik || {}) }, slupek: { ...d.slupek, ...(s.slupek || {}) }, ustawienia: u };
       }
     } catch (e) { /* uszkodzony zapis: zaczynamy od nowa, stary zostaje pod kluczem kopii */
@@ -101,6 +108,27 @@
     }
   }
 
+  /** Odpowiedzi z innego urządzenia (wspólne postępy, 29.11.2026): dokłada te, których tu nie ma (klucz Silnik.kluczOdpowiedzi).
+   *  Zwraca, ile doszło. Woła ją jedna wymiana naraz (Wspolne.synchronizuj), więc nic się nie dubluje. */
+  async function dodajOdpowiedzi(lista) {
+    const K = globalThis.Silnik.kluczOdpowiedzi;
+    if (!lista || !lista.length) return 0;
+    const jest = new Set((await odpowiedzi()).map(K));
+    const nowe = lista.filter(o => !jest.has(K(o)));
+    if (!nowe.length) return 0;
+    try {
+      const d = await db();
+      await new Promise((ok, zle) => {
+        const t = d.transaction('odpowiedzi', 'readwrite'), s = t.objectStore('odpowiedzi');
+        for (const o of nowe) s.add(o);
+        t.oncomplete = () => ok(); t.onerror = () => zle(t.error);
+      });
+    } catch (e) {
+      try { localStorage.setItem(KLUCZ_ZAPAS, JSON.stringify(zapas().concat(nowe))); } catch (e2) { /* brak miejsca */ }
+    }
+    return nowe.length;
+  }
+
   async function odpowiedzi() {
     let lista = [];
     try { lista = await wszystkie(await db()); } catch (e) { /* tylko zapas */ }
@@ -146,5 +174,5 @@
     return false;
   }
 
-  globalThis.Baza = { domyslne, wczytajStan, zapiszStan, dodajOdpowiedz, odpowiedzi, wyczysc, kopia, cofnijWyczyszczenie, utrwal };
+  globalThis.Baza = { domyslne, wczytajStan, zapiszStan, dodajOdpowiedz, dodajOdpowiedzi, odpowiedzi, wyczysc, kopia, cofnijWyczyszczenie, utrwal };
 })();

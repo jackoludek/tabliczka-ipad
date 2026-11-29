@@ -3,7 +3,7 @@
   'use strict';
   const S = globalThis.Silnik, B = globalThis.Baza, P = globalThis.Przestawiane;
   const $ = id => document.getElementById(id);
-  const EKRANY = ['start', 'sesja', 'slupek', 'przerwa', 'koniec', 'sloik', 'pin', 'rodzice'];
+  const EKRANY = ['start', 'sesja', 'slupek', 'przerwa', 'koniec', 'sloik', 'pin', 'rodzice', 'dni', 'postepy'];
   const DOBRZE = ['Dobrze!', 'Tak!', 'Świetnie!', 'Zgadza się!', 'Super!'];
 
   let stan = B.wczytajStan();
@@ -50,7 +50,7 @@
     Object.assign(stan, m);
     ostatnieUst = kluczUst(stan); zapisz();
     const e = document.body.dataset.ekran;
-    if (e === 'start') odswiezStart(); else if (e === 'sloik') pokazSloik();
+    if (e === 'start') odswiezStart(); else if (e === 'sloik') odswiezSloik();
   }
   /** „Wyczyść wszystko” przechodzi na inne urządzenia, a jego cofnięcie oddaje im dane (pole czystosc). */
   function nowyStan(s, wyczyszczony) {
@@ -97,6 +97,7 @@
     const e = document.body.dataset.ekran;
     if (e === 'rodzice') { panelSloika(); panelModulow(); polaUstawien(); panelUstawien(); }
     else if (e === 'start') odswiezStart();
+    else if (e === 'sloik') odswiezSloik();
   }
   /** Krok cofania dla przestawienia: kolejność przed i po, z powrotem ułożona przez Przestawiane. */
   function przestawienie(nazwa) {
@@ -114,16 +115,44 @@
     for (const b of e.querySelectorAll('.klawiatura button:not(.klawisz-ok)')) b.setAttribute('aria-disabled', String(tak));
   }
 
-  // Słowo po liczbie, poprzedzone twardą spacją, żeby liczba nie została sama na końcu linii.
-  function liczbaPunktow(n) {
+  // Robuxy (29.11.2026) zamiast punktów. Słowo po liczbie, poprzedzone twardą spacją, żeby liczba nie została sama na końcu linii.
+  function liczbaRobuxow(n) {
     const r10 = n % 10, r100 = n % 100;
-    if (n === 1) return 'punkt';
-    if (r10 >= 2 && r10 <= 4 && (r100 < 12 || r100 > 14)) return 'punkty';
-    return 'punktów';
+    if (n === 1) return 'Robux';
+    if (r10 >= 2 && r10 <= 4 && (r100 < 12 || r100 > 14)) return 'Robuxy';
+    return 'Robuxów';
   }
-  const ilePkt = n => `${n}\u00a0${liczbaPunktow(n)}`;
-  // Nagrodę wpisują rodzice („800 Robuxów”): liczba nie może zostać sama na końcu linii.
+  const cyfry = n => Number(n).toLocaleString('pl-PL');
+  const ileR = n => `${cyfry(n)}\u00a0${liczbaRobuxow(n)}`;
+  // Opis w dawnych wpisach („wymiana na: 800 Robuxów”): liczba nie może zostać sama na końcu linii.
   const bezPrzerwy = t => String(t).replace(/(\d) (?=\S)/g, '$1\u00a0');
+  /** Kara na „Brawo”: jedno spokojne zdanie. */
+  function zdanieKary(k) {
+    if (!k) return '';
+    if (k === 1) return ' Jedna pomyłka kosztowała jednego Robuxa.';
+    return ` ${k} ${k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14) ? 'pomyłki kosztowały' : 'pomyłek kosztowało'} po Robuxie.`;
+  }
+  // Budżet na miesiąc (29.11.2026): gdy się skończy, licznik stoi do pierwszego dnia następnego miesiąca. Ćwiczenie działa dalej.
+  const BUDZET_KONIEC = t => `Robuxy na ten miesiąc zebrane, nowe od ${new Date(S.nowyMiesiac(t)).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}.`;
+  const budzetTeraz = (t = Date.now()) => S.budzet(stan.sloik.historia, t, stan.ustawienia);
+  /** Robuxy z sesji, premii albo czegoś zdobytego, przycięte do tego, co zostało w budżecie miesiąca. */
+  function wBudzecie(pkt, teraz) {
+    if (!(pkt.punkty > 0)) return pkt;
+    const lim = budzetTeraz(teraz).robuxow;
+    if (pkt.punkty <= lim) return pkt;
+    return lim > 0 ? { ...pkt, punkty: lim, budzet: true } : { ...pkt, punkty: 0, powod: 'budzet', budzet: true };
+  }
+  /** Kwota w zł po polsku: „200 zł”, „186,50 zł”. */
+  const zlote = x => `${Number.isInteger(x) ? x.toLocaleString('pl-PL') : x.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0zł`;
+  /** Zdanie o Robuxach na końcu sesji i słupka. */
+  function zdanieRobuxow(pkt) {
+    if (pkt.punkty > 0) return `+${ileR(pkt.punkty)}. Masz już ${ileR(stan.sloik.punkty)}.${zdanieKary(pkt.kara)}${pkt.budzet ? ` ${BUDZET_KONIEC(Date.now())}` : ''}`;
+    if (pkt.powod === 'budzet') return BUDZET_KONIEC(Date.now());
+    return pkt.powod === 'limit' ? 'Robuxy na dziś już są zebrane. To ćwiczenie i tak się liczy.' : 'Sesja była krótka, więc tym razem bez Robuxów.';
+  }
+  // „Ćwicz” według wyboru rodziców (ustawienie cwicz): nazwa na kafelku.
+  const NAZWA_CWICZ = { mnozenie: 'mnożenie', dzielenie: 'dzielenie', polowa: 'połowa', klasowka: 'przed klasówką' };
+  const WYBORY_CWICZ = ['samo', 'mnozenie', 'dzielenie', 'polowa', 'klasowka'];
 
   function dzialan(n) {
     const r10 = n % 10, r100 = n % 100;
@@ -134,8 +163,12 @@
 
   // --- Start ----------------------------------------------------------------------------------
 
+  /** Procenty z początku dnia (S.migawka): pierwsze otwarcie dnia zapisuje stan sprzed ćwiczeń, do „Dziś +4%”. */
+  function migawkaDnia(teraz) { const m = S.migawka(stan, teraz); if (m) { stan.postepy = m; zapisz(); } }
   function odswiezStart() {
     const teraz = Date.now(), u = stan.ustawienia;
+    migawkaDnia(teraz);
+    $('postepy-opis').textContent = S.procenty(stan).filter(d => d.id === 'mnozenie' || d.id === 'dzielenie').map(d => `${d.nazwa} ${d.proc}%`).join(' · ');
     const l = S.liczby(stan.dzialania, teraz);
     $('start-data').textContent = new Date(teraz).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
     $('start-tytul').textContent = u.imie ? `Cześć, ${u.imie}!` : 'Cześć!';
@@ -146,13 +179,17 @@
     else wstep = `Na dziś wszystko powtórzone. Pewnych masz ${l.pewne + l.mistrz} ze 100.`;
     $('start-wstep').textContent = wstep;
     const dzis = S.sesjeZPunktamiDzis(stan.sloik, teraz);
-    $('cwicz-opis').textContent = dzis < u.sesjiDziennie
-      ? `${u.sesjiDziennie > 1 ? `5–${5 * u.sesjiDziennie}` : '5'} minut · ${ilePkt(u.punktyZaSesje)} za każde 5 minut`
-      : 'Punkty na dziś są w słoiku · dalej bez punktów';
-    const proc = Math.min(100, Math.round(100 * stan.sloik.punkty / Math.max(1, u.celPunkty)));
-    $('sloik-opis').textContent = `${stan.sloik.punkty} z ${ilePkt(u.celPunkty)} · ${bezPrzerwy(u.celOpis)}`;
-    $('sloik-pasek').style.width = proc + '%';
+    $('cwicz-tytul').textContent = NAZWA_CWICZ[u.cwicz] ? `Ćwicz: ${NAZWA_CWICZ[u.cwicz]}` : 'Ćwicz';
+    $('cwicz-opis').textContent = budzetTeraz(teraz).robuxow <= 0 ? BUDZET_KONIEC(teraz).replace(', nowe', ' · nowe').replace(/\.$/, '')
+      : dzis < u.sesjiDziennie
+        ? `${u.sesjiDziennie > 1 ? `5–${5 * u.sesjiDziennie}` : '5'} minut · ${ileR(u.punktyZaSesje)} za każde 5 minut`
+        : 'Robuxy na dziś zebrane · dalej bez Robuxów';
+    // Kafelek Robuxy: licznik i ile brakuje do następnego stopnia wypłaty; pasek do tego stopnia.
+    const n = stan.sloik.punkty, nast = S.PROGI_WYPLAT.find(p => p > n);
+    $('sloik-opis').textContent = nast ? `${ileR(n)} · do ${cyfry(nast)} brakuje ${cyfry(nast - n)}` : `${ileR(n)} · najwyższa wypłata czeka`;
+    rysujSkale($('sloik-skala'), n, false);
     $('przycisk-klasowka').hidden = u.moduly.klasowka === 'nie';
+
     const m = S.odblokowane(stan.dzialania, u);
     $('przycisk-reszta').hidden = !m.reszta;
     $('przycisk-slupek').hidden = !m.slupek;
@@ -163,12 +200,15 @@
       $('reszta-opis').textContent = lr.widziane === 0 ? 'Nowe! Na przykład 47 : 5 = 9 r. 2' : pewneR > 0 ? `Pewnych ${pewneR} z ${lr.wszystkich}` : 'Na przykład 47 : 5 = 9 r. 2';
     }
     if (m.slupek) $('slupek-opis').textContent = `Poziom ${stan.slupek.poziom}: ${S.POZIOMY_SLUPKA[stan.slupek.poziom]}`;
+    // Przy siedmiu kafelkach (oba moduły otwarte) start robi się zwarty, żeby zmieścić się bez przewijania (styl.css, data-ile).
+    $('kafle').dataset.ile = String(Array.from($('kafle').children).filter(e => !e.hidden).length);
   }
 
   // --- Sesja ----------------------------------------------------------------------------------
 
   function zacznijSesje(rodzaj = 'tabliczka') {
     odswiezProg();
+    migawkaDnia(Date.now());
     stanPrzed = JSON.parse(JSON.stringify(stan.dzialania));
     // Zestaw słabych (najwyżej 3) trzymamy w stanie, żeby był ten sam z sesji na sesję, aż działanie będzie pewne.
     let ust = S.USTAWIENIA;
@@ -201,6 +241,8 @@
     clearTimeout(czekaPodp); podp = null; pokazKlocki(null); napis('podpowiedz', 'Pomóż mi'); $('nie-lubie').hidden = true;
     napis('klawisz-ok', zReszta ? 'Wpisz resztę' : 'Sprawdź');
     $('podpowiedz').disabled = false;
+    swieci = !zReszta && S.znanyKlopot(stan.dzialania, b.d, Date.now());
+    swiecPomoc(swieci, true);
     pokazWpisane();
     const proc = Math.round(100 * sesja.i / Math.max(1, sesja.kolejka.length));
     $('postep-pasek').style.width = proc + '%';
@@ -262,11 +304,30 @@
     clearTimeout(czekaPodp);
     czekaPodp = setTimeout(() => { if (!podp || tryb !== 'pytanie') return; if (wpisane) czekajNaPodpowiedz(); else nastepnaPodpowiedz(); }, 8000);
   }
+  // Zielona „Pomóż mi” (29.11.2026): przy znanym kłopocie (S.znanyKlopot) świeci od razu, zanim Maja odpowie, z jednym tętnieniem.
+  // Pomoc wzięta z podświetlenia nie zabiera Robuxów (bezKary w odpowiedzi sesji). swieci trzyma stan do następnego pytania.
+  let swieci = false;
+  function swiecPomoc(tak, tetno) {
+    const p = $('podpowiedz');
+    p.classList.toggle('pomoc-swieci', tak); p.classList.remove('pomoc-tetni');
+    if (tak) { p.setAttribute('aria-label', 'Pomóż mi. To działanie często sprawia kłopot'); if (tetno) { void p.offsetWidth; p.classList.add('pomoc-tetni'); } }
+    else p.removeAttribute('aria-label');
+  }
+  const NAZWA_POMOCY = { slowa: 'słowami', obraz: 'klocki', trzeci: 'inny sposób' };
+  /** Kolejna próba w podpowiedzi (od 29.11.2026 w dzienniku dla „Dzień po dniu”): nie liczy się do nauki ani do Robuxów. */
+  function zapiszProbe(odp, ok, nieWiem) {
+    if (!podp || !podp.zapisane || !sesja) return;
+    const b = podp.b, h = podp.lista[Math.min(podp.poziom, podp.lista.length - 1)];
+    podp.proba = (podp.proba || 1) + 1;
+    B.dodajOdpowiedz({ ts: Date.now(), sesja: sesja.id, faza: sesja.faza, id: b.d.id, tresc: S.tresc(b.d, b.w.odwroc, b.w.reszta), poprawna: S.wynik(b.d),
+      odpowiedz: nieWiem ? '' : String(odp), ok: !!ok, nieWiem: !!nieWiem, ms: Math.max(0, Math.round(performance.now() - startProby)), powtorka: !!b.w.powtorka,
+      podpowiedz: true, uwagi: `próba ${podp.proba}, podpowiedź: ${NAZWA_POMOCY[h.id] || h.id}`, proba: podp.proba, pomoc: h.id });
+  }
   function pokazPodpowiedz() {
     const h = podp.lista[podp.poziom], kr = h.kroki[podp.krok];
     $('sposob').textContent = [h.tekst, kr.pytanie].filter(Boolean).join(' ');
     pokazKlocki(h.klocki, 0, $('sposob').textContent);
-    napis('podpowiedz', 'Inny sposób');
+    napis('podpowiedz', 'Inny sposób'); swiecPomoc(false);
     $('podpowiedz').disabled = podp.poziom >= podp.lista.length - 1;
     $('nie-lubie').hidden = false;
     ogloś($('sposob').textContent);
@@ -274,7 +335,7 @@
     czekajNaPodpowiedz();
   }
   function wejdzWPodpowiedzi(b, lista, od, w, nieWiem) {
-    podp = { b, lista, poziom: od, krok: 0, zapisane: true, w };
+    podp = { b, lista, poziom: od, krok: 0, zapisane: true, w, proba: 1 };
     tryb = 'pytanie'; wpisane = ''; pokazWpisane();
     info(nieWiem ? 'Spróbujmy razem.' : 'Jeszcze nie. Spróbuj tak:');
     pokazPodpowiedz();
@@ -290,7 +351,7 @@
   function odpowiedzWPodpowiedzi() {
     const b = podp.b, W = S.wynik(b.d), v = Number(wpisane);
     const h = podp.lista[podp.poziom], kr = h.kroki[podp.krok], ostatni = podp.krok >= h.kroki.length - 1;
-    if (v === W) { sukcesPodpowiedzi(); return; }
+    if (v === W) { zapiszProbe(v, true); sukcesPodpowiedzi(); return; }
     if (!ostatni && v === kr.odp) {
       podp.krok += 1;
       const co = /^Ile to (.*)\?$/.exec(kr.pytanie);
@@ -300,7 +361,7 @@
       ogloś($('sposob').textContent); startProby = performance.now(); czekajNaPodpowiedz();
       return;
     }
-    if (!ostatni || podp.zapisane) { const szybko = performance.now() - startProby < progZgad; nastepnaPodpowiedz(); if (szybko) liczZgadywanie(); } else sprawdz(false);
+    if (!ostatni || podp.zapisane) { zapiszProbe(v, false); const szybko = performance.now() - startProby < progZgad; nastepnaPodpowiedz(); if (szybko) liczZgadywanie(); } else sprawdz(false);
   }
   function sukcesPodpowiedzi() {
     clearTimeout(czekaPodp);
@@ -344,10 +405,12 @@
       if (r && czesc === 'i') { if (wpisane) { czesc = 'r'; pokazWpisane(); } }
       else if (r) { if (wpisane && wpisaneR) sprawdz(false); }
       else if (wpisane) { if (podp) odpowiedzWPodpowiedzi(); else sprawdz(false); }
-    } else if (k === 'nie-wiem') { if (podp && podp.zapisane) nastepnaPodpowiedz(); else sprawdz(true); }
+    } else if (k === 'nie-wiem') { if (podp && podp.zapisane) { zapiszProbe('', false, true); nastepnaPodpowiedz(); } else sprawdz(true); }
   }
   async function sprawdz(nieWiem) {
     const b = biezaceDzialanie(); if (!b) return;
+    // „Pomóż mi” przed odpowiedzią: która podpowiedź była (do „Dzień po dniu”).
+    const pomocId = podp && !podp.zapisane && podp.lista.length ? podp.lista[Math.min(podp.poziom, podp.lista.length - 1)].id : '';
     const ms = Math.max(0, Math.round(performance.now() - startPytania));
     const r = b.d.typ === 'r';
     const poprawna = S.wynik(b.d), poprawnaR = r ? b.w.reszta : null;
@@ -363,6 +426,7 @@
     const msDoOceny = uzytoPodpowiedzi ? Math.max(ms, S.USTAWIENIA.szybkoMs * 2 + 1) : (r ? Math.round(ms / 1.5) : ms);
     const faza = sesja.faza, sesjaId = sesja.id, tresc = S.tresc(b.d, b.w.odwroc, b.w.reszta), powtorka = !!b.w.powtorka;
     const w = S.odpowiedz(sesja, stan.dzialania, { ok, ms: msDoOceny, nieWiem, teraz });
+    if (uzytoPodpowiedzi && swieci) { const o = sesja.odpowiedzi[sesja.odpowiedzi.length - 1]; if (o) o.bezKary = true; }
     stan.dzialania = w.stan;
     // Pamięć po podpowiedzi: dobra pierwsza odpowiedź bez pomocy po 1 i 3 dniach to punkt dla podpowiedzi (S.pomocPoOdpowiedzi).
     if (!uzytoPodpowiedzi) stan.pomoce = S.pomocPoOdpowiedzi(stan.pomoce, b.d.id, ok, teraz);
@@ -375,10 +439,11 @@
       ts: teraz, sesja: sesjaId, faza, id: b.d.id, tresc,
       poprawna: r ? `${poprawna} r. ${poprawnaR}` : poprawna,
       odpowiedz: nieWiem ? '' : (r ? `${wpisane} r. ${wpisaneR}` : wpisane),
-      ok, nieWiem, ms, powtorka, podpowiedz: uzytoPodpowiedzi, uwagi,
+      ok, nieWiem, ms, powtorka, podpowiedz: uzytoPodpowiedzi, uwagi, proba: 1,
+      ...(pomocId ? { pomoc: pomocId } : {}), ...(swieci ? { podswietlona: true } : {}),
     });
 
-    $('podpowiedz').disabled = true;
+    $('podpowiedz').disabled = true; swiecPomoc(false);
     if (ok) {
       clearTimeout(czekaPodp); podp = null; $('nie-lubie').hidden = true; napis('podpowiedz', 'Pomóż mi');
       tryb = 'dobrze';
@@ -437,7 +502,7 @@
     if (!s.odpowiedzi.length) { odswiezStart(); pokaz('start'); return; }
     const teraz = Date.now(), u = stan.ustawienia;
     const pod = S.podsumowanie(s, stanPrzed, stan.dzialania);
-    const pkt = S.punktyZaSesje(stan.sloik, s, teraz, u);
+    const pkt = wBudzecie(S.punktyZaSesje(stan.sloik, s, teraz, u), teraz);
     if (pkt.punkty > 0) {
       stan.sloik.punkty += pkt.punkty;
       stan.sloik.historia.push({ ts: teraz, zmiana: pkt.punkty, powod: 'sesja' });
@@ -454,10 +519,7 @@
     lista.textContent = '';
     for (const t of kartka) { const li = document.createElement('li'); li.textContent = t; lista.appendChild(li); }
     $('koniec-kartka').hidden = !kartka.length;
-    $('koniec-punkty').textContent = pkt.punkty > 0
-      ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.${pkt.kara ? ` ${pkt.kara === 1 ? 'Jedna pomyłka kosztowała punkt.' : `${pkt.kara} ${pkt.kara % 10 >= 2 && pkt.kara % 10 <= 4 && (pkt.kara % 100 < 12 || pkt.kara % 100 > 14) ? 'pomyłki kosztowały' : 'pomyłek kosztowało'} po punkcie.`}` : ''}`
-      : pkt.powod === 'limit' ? 'Punkty na dziś już są w słoiku. To ćwiczenie i tak się liczy.'
-        : 'Sesja była krótka, więc tym razem bez punktów.';
+    $('koniec-punkty').textContent = zdanieRobuxow(pkt);
     pokaz('koniec');
   }
 
@@ -469,6 +531,7 @@
 
   function zacznijSlupek() {
     const teraz = Date.now();
+    migawkaDnia(teraz);
     sl = { id: `s${teraz}`, rodzaj: 'slupek', start: teraz, zadan: Math.max(1, Math.min(6, stan.ustawienia.zadanSlupka || 3)), nr: 0, odpowiedzi: [], ostatnie: [], ostatniaPrzerwa: -10, poziomNaStart: stan.slupek.poziom };
     pokaz('slupek');
     noweZadanie();
@@ -621,7 +684,7 @@
     const s = sl; sl = null; zad = null; trybS = 'koniec'; ostatniRodzaj = 'slupek';
     if (!s.odpowiedzi.length) { odswiezStart(); pokaz('start'); return; }
     const teraz = Date.now(), u = stan.ustawienia;
-    const pkt = S.punktyZaSesje(stan.sloik, { i: s.nr, kolejka: new Array(s.zadan), odpowiedzi: s.odpowiedzi }, teraz, u);
+    const pkt = wBudzecie(S.punktyZaSesje(stan.sloik, { i: s.nr, kolejka: new Array(s.zadan), odpowiedzi: s.odpowiedzi }, teraz, u), teraz);
     if (pkt.punkty > 0) { stan.sloik.punkty += pkt.punkty; stan.sloik.historia.push({ ts: teraz, zmiana: pkt.punkty, powod: 'sesja' }); }
     const bez = s.odpowiedzi.filter(o => o.ok).length;
     stan.sesje.push({ id: s.id, rodzaj: 'slupek', start: s.start, koniec: teraz, faza: 'slupek', pytan: s.odpowiedzi.length, dobrze: bez, punkty: pkt.punkty });
@@ -634,8 +697,7 @@
     if (stan.slupek.poziom > s.poziomNaStart) zd.push(`Następnym razem nowy poziom: ${S.POZIOMY_SLUPKA[stan.slupek.poziom]}.`);
     const z = $('koniec-zdania'); z.textContent = '';
     for (const t of zd.concat(zdPremii)) { const p = document.createElement('p'); p.textContent = t; z.appendChild(p); }
-    $('koniec-punkty').textContent = pkt.punkty > 0 ? `+${ilePkt(pkt.punkty)} do słoika. Masz już ${stan.sloik.punkty}.`
-      : pkt.powod === 'limit' ? 'Punkty na dziś już są w słoiku. To ćwiczenie i tak się liczy.' : 'Sesja była krótka, więc tym razem bez punktów.';
+    $('koniec-punkty').textContent = zdanieRobuxow(pkt);
     pokaz('koniec');
   }
 
@@ -645,26 +707,102 @@
   function dodajPremie(teraz) {
     const w = S.premie(stan, teraz, stan.ustawienia);
     stan.sloik.progPewnych = w.prog; stan.sloik.seriaDzien = w.seriaDzien;
-    for (const p of w.lista) { stan.sloik.punkty += p.punkty; stan.sloik.historia.push({ ts: teraz, zmiana: p.punkty, powod: 'premia', opis: p.opis }); }
-    return w.lista.map(p => `Premia +${ilePkt(p.punkty)}: ${p.zdanie}`);
+    const zdania = [];
+    for (const p of w.lista) {
+      const n = Math.min(p.punkty, budzetTeraz(teraz).robuxow); // premia też mieści się w budżecie miesiąca
+      if (n <= 0) continue;
+      stan.sloik.punkty += n; stan.sloik.historia.push({ ts: teraz, zmiana: n, powod: 'premia', opis: p.opis });
+      zdania.push(`Premia +${ileR(n)}: ${p.zdanie}`);
+    }
+    return zdania;
   }
-  function pokazSloik() {
-    const u = stan.ustawienia, p = stan.sloik.punkty;
-    $('sloik-punkty').textContent = String(p);
-    $('sloik-punkty').parentElement.lastChild.textContent = `\u00a0${liczbaPunktow(p)}`;
-    const brak = Math.max(0, u.celPunkty - p);
-    $('sloik-cel').textContent = brak > 0 ? `Do nagrody (${bezPrzerwy(u.celOpis)}) brakuje ${ilePkt(brak)}.` : `Uzbierane! Nagroda: ${bezPrzerwy(u.celOpis)}. Powiedz rodzicom.`;
-    $('sloik-wypelnienie').style.height = Math.min(100, Math.round(100 * p / Math.max(1, u.celPunkty))) + '%';
-    $('sloik-zasady').textContent = `Punkty są za skończone sesje, najwyżej ${u.sesjiDziennie} dziennie. Nie za szybkość i nie za wynik.`
-      + (u.premiaPewne > 0 || u.premiaDni > 0 ? ' Premie są za postęp: 5 nowych pewnych działań i 5 dni z rzędu.' : '');
-    // Trzy ostatnie wpisy: tu dziecko widzi bonus od rodziców („Za co (dziecko to zobaczy)”).
+
+  // Robuxy (29.11.2026, Jacek przez „Matma Mai”: „słoik jest zbyt skomplikowany – robimy po prostu same Robuxy”). Maja sama
+  // wybiera stopień (40 … 3150), gdy licznik go osiągnął, i wypłaca. Wypłata zeruje licznik, reszta przepada. Od 800 trzeba hasła
+  // od rodziców (S.hasloRowne). Wypłatę cofa Ctrl+Z, a na telefonie „Cofnij” przez 6 s. Wybór stopnia to nie okienko: pod stopniami
+  // stoi blok z tym, co wypłata zrobi z licznikiem, i jeden przycisk „Wypłać”.
+  /** Skala całej drogi od 0 do 3150 z kreską przy każdym przystanku; z liczbami na ekranie Robuxów, bez nich na kafelku. */
+  function rysujSkale(el, n, zLiczbami) {
+    if (!el.firstChild) {
+      const tor = document.createElement('span'); tor.className = 'skala-tor';
+      const pas = document.createElement('span'); pas.className = 'skala-pasek'; tor.appendChild(pas); el.appendChild(tor);
+      S.PROGI_WYPLAT.forEach((p, i) => {
+        const x = `${(100 * S.miejscePrzystanku(i)).toFixed(4)}%`;
+        const k = document.createElement('span'); k.className = 'skala-kreska'; k.style.left = x; k.dataset.prog = String(p); el.appendChild(k);
+        if (zLiczbami) { const o = document.createElement('span'); o.className = 'skala-opis'; o.style.left = x; o.dataset.prog = String(p); o.textContent = cyfry(p); el.appendChild(o); }
+      });
+    }
+    const ost = S.miejscePrzystanku(S.PROGI_WYPLAT.length - 1);
+    el.querySelector('.skala-pasek').style.width = `${(100 * Math.min(1, S.naSkali(n) / ost)).toFixed(2)}%`;
+    for (const e of el.querySelectorAll('[data-prog]')) e.classList.toggle('osiagniety', Number(e.dataset.prog) <= n);
+    if (zLiczbami) el.setAttribute('aria-label', `${ileR(n)} na drodze do ${cyfry(S.PROGI_WYPLAT[S.PROGI_WYPLAT.length - 1])}. Przystanki: ${S.PROGI_WYPLAT.map(cyfry).join(', ')}.`);
+  }
+  let wybranyProg = 0;
+  function pokazSloik(zeStartu) {
+    if (zeStartu === true) { wybranyProg = 0; $('wyplata-info').textContent = ''; $('wyplata-haslo').value = ''; powiedz('wyplata-blad', ''); }
+    odswiezSloik();
+    pokaz('sloik');
+  }
+  function odswiezSloik() {
+    const u = stan.ustawienia, n = stan.sloik.punkty;
+    if (wybranyProg > n) wybranyProg = 0;
+    $('sloik-punkty').textContent = cyfry(n);
+    $('sloik-jednostka').textContent = `\u00a0${liczbaRobuxow(n)}`;
+    const moge = S.PROGI_WYPLAT.filter(p => p <= n), nast = S.PROGI_WYPLAT.find(p => p > n), naj = moge[moge.length - 1];
+    $('sloik-cel').textContent = !moge.length ? `Do pierwszej wypłaty (${nast}) brakuje ${cyfry(nast - n)}.`
+      : `Możesz wypłacić ${cyfry(naj)}.${nast ? ` Do ${cyfry(nast)} brakuje ${cyfry(nast - n)}.` : ''}`;
+    rysujSkale($('skala'), n, true);
+    for (const b of $('progi').children) {
+      const p = Number(b.dataset.prog);
+      b.disabled = p > n; b.setAttribute('aria-pressed', String(p === wybranyProg));
+    }
+    const p = wybranyProg;
+    $('wyplata').hidden = !p;
+    if (p) {
+      $('wyplata-opis').textContent = `Wypłata ${cyfry(p)}. Licznik wróci do zera${n > p ? `, przepadnie ${cyfry(n - p)}` : ''}.`;
+      $('wyplata-haslo-wiersz').hidden = p < S.HASLO_OD;
+      napis('wyplac', `Wypłać ${cyfry(p)}`);
+    }
+    $('sloik-zasady').textContent = (budzetTeraz().robuxow <= 0 ? `${BUDZET_KONIEC(Date.now())} ` : `${ileR(u.punktyZaSesje)} za każde 5 minut, najwyżej ${u.sesjiDziennie} razy dziennie. `)
+      + `Wypłata zeruje licznik, więc opłaca się poczekać. Od ${S.HASLO_OD} trzeba hasła od rodziców.`;
+    // Trzy ostatnie wpisy: tu dziecko widzi bonus od rodziców („Za co (dziecko to zobaczy)”) i swoje wypłaty.
     const ostatnio = stan.sloik.historia.slice(-3).reverse(), ul = $('sloik-ostatnio'); ul.textContent = '';
     for (const x of ostatnio) {
-      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'premia' ? `premia: ${x.opis}` : x.powod === 'bonus' ? (x.opis || 'bonus od rodziców') : bezPrzerwy(x.opis || 'wymiana na nagrodę');
-      const li = document.createElement('li'); li.textContent = `${zmianaPkt(x)} ${za} · ${kiedyKrotko(x.ts)}`; ul.appendChild(li);
+      const li = document.createElement('li');
+      li.textContent = x.powod === 'wyplata' ? `Wypłata ${ileR(x.robuxy)} · ${kiedyKrotko(x.ts)}`
+        : `${zmianaPkt(x)} ${x.powod === 'bonus' ? (x.opis || 'bonus od rodziców') : opisWpisu(x)} · ${kiedyKrotko(x.ts)}`;
+      ul.appendChild(li);
     }
     $('sloik-ostatnio-tytul').hidden = ul.hidden = !ostatnio.length;
-    pokaz('sloik');
+  }
+  function opisWpisu(x) {
+    if (x.powod === 'sesja') return 'za sesję';
+    if (x.powod === 'premia') return `premia: ${x.opis}`;
+    if (x.powod === 'bonus') return `bonus${x.opis ? `: ${x.opis}` : ''}`;
+    if (x.powod === 'wyplata') return `wypłata ${ileR(x.robuxy)}`;
+    return bezPrzerwy(x.opis || 'wymiana na nagrodę');
+  }
+  const zdanieWyplaty = p => `Wypłacone: ${ileR(p)}. Powiedz rodzicom.`;
+  function wyplac() {
+    const p = wybranyProg;
+    if (!p || stan.sloik.punkty < p) return;
+    if (p >= S.HASLO_OD && !S.hasloRowne($('wyplata-haslo').value, stan.ustawienia.haslo)) {
+      powiedz('wyplata-blad', 'To nie to hasło. Zapytaj rodziców.', true);
+      $('wyplata-haslo').value = ''; $('wyplata-haslo').focus();
+      return;
+    }
+    // Wpis zdejmuje cały licznik; ponowienie (Ctrl+Y) to nowy wpis z nowym czasem i z tym, co jest wtedy na liczniku.
+    // Kwota w zł po cenie z dnia wypłaty (statystyki rodziców).
+    const wpis = () => ({ ts: Date.now(), zmiana: -stan.sloik.punkty, powod: 'wyplata', robuxy: p, opis: `wypłata ${p}`, zl: Math.round(p * budzetTeraz().cena100Zl) / 100 });
+    let w = wpis();
+    dodajWpis(w);
+    krok('wypłata', () => { const ok = usunWpis(w); if (ok) $('wyplata-info').textContent = 'Wypłata cofnięta.'; return ok; },
+      () => { if (stan.sloik.punkty < p) return false; w = wpis(); const ok = dodajWpis(w); if (ok) $('wyplata-info').textContent = zdanieWyplaty(p); return ok; });
+    cofnijNaChwile();
+    wybranyProg = 0; $('wyplata-haslo').value = ''; powiedz('wyplata-blad', '');
+    $('wyplata-info').textContent = zdanieWyplaty(p);
+    odswiezSloik();
+    if (globalThis.Wspolne) Wspolne.synchronizuj();
   }
 
   // --- Rodzice -------------------------------------------------------------------------------------
@@ -828,6 +966,29 @@
     czas: { tytul: 'Czas', wartosc: o => czas(o.ms) },
   };
   let ostatnieOdpowiedzi = [], ostatnieWszystkie = [];
+  // Statystyki wypłat miesiąc po miesiącu (29.11.2026); kolumny przestawia się jak w tabeli odpowiedzi.
+  const nazwaMiesiaca = k => `${S.MIESIACE[(k % 100) - 1]} ${Math.floor(k / 100)}`;
+  const KOLUMNY_MIES = {
+    miesiac: { tytul: 'Miesiąc', wartosc: r => nazwaMiesiaca(r.miesiac) },
+    zdobyte: { tytul: 'Zdobyte', wartosc: r => cyfry(r.zdobyte), liczba: true },
+    wyplacone: { tytul: 'Wypłacone', wartosc: r => cyfry(r.wyplacone), liczba: true },
+    zl: { tytul: 'zł', wartosc: r => zlote(r.zl), liczba: true },
+  };
+  let ostatnieMiesiace = [];
+  function naglowekMiesiecy() {
+    const tr = $('miesiace-naglowek');
+    if (tr.children.length) return;
+    for (const [id, k] of Object.entries(KOLUMNY_MIES)) { const th = document.createElement('th'); th.dataset.id = id; th.scope = 'col'; th.tabIndex = 0; th.textContent = k.tytul; if (k.liczba) th.className = 'liczba'; tr.appendChild(th); }
+    kolejnosci.miesiace = P.wlacz(tr, { klucz: 'kolumny-miesiecy', poZmianie: () => { wierszeMiesiecy(); if (kolejnosci.miesiace) panelUstawien(); }, poPrzestawieniu: przestawienie('miesiace'), ogloszenie: ogloś });
+  }
+  function wierszeMiesiecy() {
+    const kol = Array.from($('miesiace-naglowek').children).map(th => th.dataset.id);
+    const tb = $('miesiace-cialo'); tb.textContent = '';
+    for (const r of ostatnieMiesiace) {
+      const tr = tb.insertRow();
+      for (const id of kol) { const td = tr.insertCell(); td.textContent = KOLUMNY_MIES[id].wartosc(r); if (KOLUMNY_MIES[id].liczba) td.className = 'liczba'; }
+    }
+  }
 
   function naglowekTabeli() {
     const tr = $('tabela-naglowek');
@@ -847,13 +1008,21 @@
 
   function historiaSloika() {
     const ul = $('sloik-historia'); ul.textContent = '';
-    const h = stan.sloik.historia.slice(-5).reverse(); // pięć ostatnich, tak samo nazwane jak „Ostatnio w słoiku” u dziecka
+    const h = stan.sloik.historia.slice(-5).reverse(); // pięć ostatnich, tak samo nazwane jak „Ostatnio” u dziecka
     if (!h.length) { const li = document.createElement('li'); li.textContent = 'Jeszcze pusto.'; ul.appendChild(li); }
     for (const x of h) {
       const li = document.createElement('li');
-      const za = x.powod === 'sesja' ? 'za sesję' : x.powod === 'premia' ? `premia: ${x.opis}` : x.powod === 'bonus' ? `bonus${x.opis ? `: ${x.opis}` : ''}` : x.opis || 'wymiana na nagrodę';
-      li.textContent = `${kiedyKrotko(x.ts)} · ${zmianaPkt(x)} ${za}`;
+      li.textContent = x.powod === 'wyplata' ? `${kiedyKrotko(x.ts)} · ${opisWpisu(x)}` : `${kiedyKrotko(x.ts)} · ${zmianaPkt(x)} ${opisWpisu(x)}`;
       ul.appendChild(li);
+    }
+    // Historia wypłat zostaje dla rodziców (29.11.2026): wszystkie, od najnowszej, z tym, ile przepadło.
+    const wl = $('wyplaty-historia'); wl.textContent = '';
+    const wyplaty = stan.sloik.historia.filter(x => x.powod === 'wyplata').reverse();
+    if (!wyplaty.length) { const li = document.createElement('li'); li.textContent = 'Jeszcze nie było wypłat.'; wl.appendChild(li); }
+    for (const x of wyplaty) {
+      const li = document.createElement('li'), przepadlo = -x.zmiana - x.robuxy;
+      li.textContent = `${kiedyKrotko(x.ts)} · ${ileR(x.robuxy)}${przepadlo > 0 ? `, przepadło ${cyfry(przepadlo)}` : ''}`;
+      wl.appendChild(li);
     }
   }
 
@@ -863,13 +1032,13 @@
     // Dwie linie: stan tabliczki tymi samymi słowami co legenda i kiedy była ostatnia sesja.
     // Z resztą i słupek mają swoje liczby w swoich zakładkach.
     $('rodzice-podsumowanie').textContent = `Tabliczka: ${stanySlowami(l)}.`;
-    $('rodzice-sesje').textContent = ost
-      ? `Ostatnia sesja ${new Date(ost.koniec).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}, razem ${stan.sesje.length}.`
-      : 'Jeszcze nie było sesji.';
+    // Kiedy i ile było sesji, pokazuje od 29.11.2026 „Dzień po dniu” (zakładka Odpowiedzi); tu zostaje tylko brak sesji.
+    $('rodzice-sesje').textContent = ost ? '' : 'Jeszcze nie było sesji.';
     const zestaw = S.zestawSlabych(stan.dzialania, stan.zestaw);
     $('rodzice-zestaw').textContent = zestaw.length ? `Teraz ćwiczy: ${zestaw.map(id => S.tresc(S.dzialanie(id))).join(', ')}.` : '';
     $('rodzice-zestaw').hidden = !zestaw.length;
     siatka($('siatka-mnozenie'), 'm'); siatka($('siatka-dzielenie'), 'd'); siatkaReszt($('siatka-reszta'));
+    for (const id of ['mnozenie', 'dzielenie', 'reszta', 'slupek']) procentBlok($(`proc-${id}`), id, false);
     const podCzasem = 'Liczba pod wynikiem: średni czas w sekundach.'; // znak stanu tłumaczą kratki legendy
     legenda($('legenda-mnozenie'), podCzasem); legenda($('legenda-dzielenie'), podCzasem);
     legenda($('legenda-reszta'), 'Kratka : 5 i = 3 to od 16 : 5 do 19 : 5.');
@@ -884,6 +1053,137 @@
     ostatnieWszystkie = wszystkie; panelZgadywania(S.progZgadywania(wszystkie));
     ostatnieOdpowiedzi = wszystkie.slice(-30).reverse(); // mniej więcej jeden dzień; wszystkie są w tabeli dla Excela
     wierszeTabeli();
+  }
+
+  // --- Procent na dziedzinę i Moje postępy (29.11.2026) ------------------------------------------------
+  // Jacek przez „Matma Mai”: „Maja chce też widzieć postępy … szacunkowe ocenienie, ile całości w procentach do 100%”. Rodzice
+  // widzą zmianę w obie strony, a przy spadku zdanie o wahaniach; Maja tylko wzrost („Dziś +4%”, „+8% w tym tygodniu”).
+  const ZDANIE_PROC = 'Pewne działanie liczy się w całości, ćwiczone w połowie, nowe jeszcze nie.';
+  const ZDANIE_PROC_SLUPEK = 'Każde gładkie zadanie to pół poziomu, a 2 gładkie na poziomie 5 to 100%.';
+  const ZDANIE_WAHANIA = 'Jedna pomyłka cofa działanie o pudełko, więc wahania z dnia na dzień są normalne. Liczy się tydzień.';
+  const zmianaProc = v => `${v > 0 ? '+' : '−'}${Math.abs(v)}%`;
+  function procentBlok(el, id, dlaMai) {
+    const z = S.zmianaProcentu(stan, id, Date.now());
+    el.textContent = '';
+    const g = document.createElement('div'); g.className = 'proc-gora';
+    const n = document.createElement('span'); n.className = 'proc-liczba'; n.textContent = `${z.proc}%`;
+    const p = document.createElement('span'); p.className = 'proc-pasek'; p.setAttribute('aria-hidden', 'true');
+    const w = document.createElement('span'); w.style.width = `${z.proc}%`; p.appendChild(w);
+    g.append(n, p);
+    // Jak liczony: u rodziców dymek nad procentem i tekst dla czytnika (na telefonie Jacka zdanie na widoku przewijałoby zakładkę),
+    // u Mai zdanie stoi w legendzie „Moich postępów”.
+    const jak = id === 'slupek' ? ZDANIE_PROC_SLUPEK : ZDANIE_PROC;
+    g.dataset.dymek = jak;
+    const cz = document.createElement('span'); cz.className = 'tylko-czytnik'; cz.textContent = jak; g.appendChild(cz);
+    // Zmiana stoi w tym samym wierszu co procent (na telefonie Jacka zakładki rodziców mieszczą się bez przewijania).
+    // Jak liczony, mówi legenda; zdanie o wahaniach staje pod spodem tylko przy spadku, bo wtedy rodzi się pytanie.
+    const widac = v => v !== null && (dlaMai ? v > 0 : v !== 0), zm = [];
+    if (widac(z.dzis)) zm.push(`Dziś ${zmianaProc(z.dzis)}`);
+    if (widac(z.tydzien)) zm.push(dlaMai ? `${zmianaProc(z.tydzien)} w tym tygodniu` : `W tym tygodniu ${zmianaProc(z.tydzien)}`);
+    if (zm.length) { const c = document.createElement('span'); c.className = 'proc-zmiana'; c.textContent = zm.join(' · '); g.appendChild(c); }
+    el.appendChild(g);
+    if (!dlaMai && ((z.dzis !== null && z.dzis < 0) || (z.tydzien !== null && z.tydzien < 0))) {
+      const o = document.createElement('p'); o.className = 'proc-opis'; o.textContent = ZDANIE_WAHANIA; el.appendChild(o);
+    }
+  }
+  function pokazPostepy() {
+    const box = $('moje-dziedziny'), byla = Array.from(box.children).map(e => e.dataset.id);
+    const miejsce = id => { const i = byla.indexOf(id); return i < 0 ? 99 : i; };
+    box.textContent = '';
+    for (const d of S.procenty(stan).sort((a, b) => miejsce(a.id) - miejsce(b.id))) {
+      const s = document.createElement('section'); s.className = 'moja-dziedzina'; s.dataset.id = d.id; s.tabIndex = 0;
+      const h = document.createElement('h2'); h.textContent = d.nazwa; s.appendChild(h);
+      const p = document.createElement('div'); p.className = 'proc'; procentBlok(p, d.id, true); s.appendChild(p);
+      if (d.id === 'mnozenie' || d.id === 'dzielenie' || d.id === 'reszta') {
+        const r = document.createElement('div'); r.className = 'siatka-ramka';
+        const t = document.createElement('table'); t.className = 'siatka'; r.appendChild(t); s.appendChild(r);
+        if (d.id === 'reszta') siatkaReszt(t); else siatka(t, d.id === 'mnozenie' ? 'm' : 'd');
+      } else {
+        const q = document.createElement('p'); q.className = 'drugi';
+        if (d.id === 'slupek') q.textContent = `Poziom ${stan.slupek.poziom} z ${S.NAJWYZSZY_POZIOM}: ${S.POZIOMY_SLUPKA[stan.slupek.poziom]}.`;
+        else { const l = S.liczby(stan.dzialania, Date.now(), 'polowa'); q.textContent = `Pewnych ${l.pewne + l.mistrz} z ${l.wszystkich} połówek.`; }
+        s.appendChild(q);
+      }
+      box.appendChild(s);
+    }
+    if (!kolejnosci.dziedziny) kolejnosci.dziedziny = P.wlacz(box, { klucz: 'dziedziny-moje', ogloszenie: ogloś, poPrzestawieniu: przestawienie('dziedziny') });
+    legenda($('legenda-moje'), ZDANIE_PROC);
+    pokaz('postepy');
+  }
+
+  // --- Dzień po dniu (29.11.2026) ------------------------------------------------------------------
+  // Jacek przez „Matma Mai”: „żeby można było wyświetlić z danego dnia, jak Mai szło – wszystkie zadania zobaczyć, jak odpowiadała”.
+  // Piętro niżej niż zakładka Odpowiedzi: lista dni, a w dniu sesje z godziną i każde zadanie z próbami po kolei (S.dniDziennika).
+  const NAZWA_RODZAJU = { tabliczka: 'Ćwicz', mnozenie: 'Mnożenie', dzielenie: 'Dzielenie', polowa: 'Połowa', klasowka: 'Przed klasówką', reszta: 'Z resztą', slupek: 'Słupek' };
+  const odm = (n, a, b, c) => `${n}\u00a0${n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
+  const dataDnia = ts => new Date(ts).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const godzina = ts => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  let dniTeraz = null; // { dni, dzien }: dzien to RRRRMMDD otwartego dnia albo null, gdy widać listę
+  async function pokazDni() {
+    const od = (stan.czystosc && stan.czystosc.od) || 0;
+    let l = []; try { l = await B.odpowiedzi(); } catch (e) { /* bez bazy */ }
+    dniTeraz = { dni: S.dniDziennika(l.filter(o => o.ts >= od), stan.sesje), dzien: dniTeraz ? dniTeraz.dzien : null };
+    rysujDni();
+    if (document.body.dataset.ekran !== 'dni') pokaz('dni');
+  }
+  function rysujDni() {
+    const d = dniTeraz.dzien ? dniTeraz.dni.find(x => x.dzien === dniTeraz.dzien) : null;
+    if (!d) dniTeraz.dzien = null;
+    const lista = $('dni-lista'), box = $('dzien-sesje');
+    lista.textContent = ''; box.textContent = ''; lista.hidden = !!d; box.hidden = !d;
+    if (!d) {
+      $('dni-tytul').textContent = 'Dzień po dniu';
+      $('dni-opis').textContent = dniTeraz.dni.length ? '' : 'Jeszcze nie było ćwiczeń.';
+      for (const x of dniTeraz.dni) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'wz-przycisk dzien-wiersz'; b.dataset.dzien = String(x.dzien);
+        const lewo = document.createElement('span'); lewo.className = 'dzien-lewo';
+        const t = document.createElement('span'); t.className = 'dzien-data'; t.textContent = dataDnia(x.ts);
+        const o = document.createElement('span'); o.className = 'dzien-opis'; o.textContent = `${odm(x.sesji, 'sesja', 'sesje', 'sesji')} · ${x.minut}\u00a0min · ${odm(x.zadan, 'zadanie', 'zadania', 'zadań')}`;
+        lewo.append(t, o);
+        const w = document.createElement('span'); w.className = 'dzien-wynik'; w.textContent = `${x.dobrze} z ${x.zadan} · ${x.proc}%`;
+        b.append(lewo, w);
+        b.setAttribute('aria-label', `${dataDnia(x.ts)}: ${o.textContent}, dobrze za pierwszym razem ${x.dobrze} z ${x.zadan}, ${x.proc}%`);
+        lista.appendChild(b);
+      }
+      return;
+    }
+    $('dni-tytul').textContent = dataDnia(d.ts);
+    $('dni-opis').textContent = `${odm(d.sesji, 'sesja', 'sesje', 'sesji')}, ${d.minut}\u00a0min, ${odm(d.zadan, 'zadanie', 'zadania', 'zadań')}. Dobrze za pierwszym razem ${d.dobrze} (${d.proc}%).`;
+    for (const s of d.sesje) {
+      const sec = document.createElement('section'); sec.className = 'sesja-dnia';
+      const h = document.createElement('h2'); h.textContent = `${godzina(s.start)} · ${NAZWA_RODZAJU[s.rodzaj] || 'Ćwicz'} · ${s.minut}\u00a0min`;
+      const ok1 = s.zadania.filter(z => z.proby[0].ok && !z.podpowiedz).length;
+      const p = document.createElement('p'); p.className = 'drugi'; p.textContent = `${odm(s.zadania.length, 'zadanie', 'zadania', 'zadań')}, dobrze za pierwszym razem ${ok1}.`;
+      const ol = document.createElement('ol'); ol.className = 'zadania-dnia';
+      for (const z of s.zadania) ol.appendChild(wierszZadania(z));
+      sec.append(h, p, ol); box.appendChild(sec);
+    }
+  }
+  function wierszZadania(z) {
+    const li = document.createElement('li'), w = document.createElement('div'); w.className = 'z-wiersz';
+    const t = document.createElement('span'); t.className = 'z-tresc'; t.textContent = z.poprawna === undefined || z.poprawna === '' ? z.tresc : `${z.tresc} = ${z.poprawna}`;
+    const pr = document.createElement('span'); pr.className = 'z-proby';
+    z.proby.forEach((p, i) => {
+      if (i) pr.append(', ');
+      const e = document.createElement('span');
+      if (p.nieWiem) { e.className = 'proba-nie'; e.textContent = 'nie wiem'; }
+      else { e.className = p.ok ? 'proba-ok' : 'proba-zle'; e.textContent = `${p.odpowiedz}\u00a0${p.ok ? '✓' : '✗'}`; }
+      pr.appendChild(e);
+    });
+    const c = document.createElement('span'); c.className = 'z-czas'; c.textContent = z.proby[0].ms === null ? '' : czas(z.proby[0].ms);
+    w.append(t, pr, c); li.appendChild(w);
+    const uw = [], pomoce = Array.from(new Set(z.proby.map(p => p.pomoc).filter(Boolean))).map(x => NAZWA_POMOCY[x] || x);
+    if (pomoce.length) uw.push(`podpowiedź: ${pomoce.join(', ')}`); else if (z.podpowiedz) uw.push('z podpowiedzią');
+    if (z.podswietlona) uw.push(`pomoc podświetlona, ${z.podpowiedz ? 'wzięta' : 'bez pomocy'}`);
+    if (z.powtorka) uw.push('powtórka');
+    uw.push(...String(z.uwagi || '').split('; ').filter(x => x && !/^próba /.test(x)));
+    if (uw.length) { const u = document.createElement('div'); u.className = 'z-uwagi'; u.textContent = uw.join(' · '); li.appendChild(u); }
+    return li;
+  }
+  /** „Wróć” i Escape: z dnia na listę dni, z listy do widoku rodziców (ta sama zakładka Odpowiedzi). */
+  function wsteczDni() {
+    if (dniTeraz && dniTeraz.dzien) { dniTeraz.dzien = null; rysujDni(); window.scrollTo(0, 0); $('dni-tytul').focus({ preventScroll: true }); return; }
+    pokazRodzicow();
   }
 
   function wybierzZakladke(id) {
@@ -903,12 +1203,16 @@
     $('wspolne-rzad').hidden = !k;
   }
 
-  /** Stan słoika w widoku rodziców. Przycisk, który teraz nic nie zrobi, jest przygaszony, a nie schowany. */
+  /** Robuxy w widoku rodziców: budżet miesiąca, licznik, statystyki, historia i wypłaty. Wypłaca Maja na swoim ekranie. */
   function panelSloika() {
-    const h = stan.sloik.historia, ost = h[h.length - 1];
-    $('nagroda-info').textContent = `W słoiku jest ${ilePkt(stan.sloik.punkty)}.`;
-    $('wymien').disabled = stan.sloik.punkty <= 0;
-    $('cofnij-wymiane').disabled = !(ost && ost.powod === 'wymiana');
+    const b = budzetTeraz(), w = S.MIESIACE_W[(b.miesiac % 100) - 1];
+    $('budzet-info').textContent = `Zostało w ${w}: ${zlote(Math.max(0, b.zostaloZl))} z ${zlote(b.budzetZl)}`;
+    $('nagroda-info').textContent = `Na liczniku: ${ileR(stan.sloik.punkty)}.`;
+    const st = S.statystykiWyplat(stan.sloik.historia, stan.ustawienia), ten = st.miesiace.find(r => r.miesiac === b.miesiac) || { wyplacone: 0, zl: 0 };
+    $('wyplaty-razem').textContent = `Wypłacone razem: ${ileR(st.razem.wyplacone)}, ${zlote(st.razem.zl)}. W ${w}: ${ileR(ten.wyplacone)}, ${zlote(ten.zl)}.`;
+    naglowekMiesiecy();
+    ostatnieMiesiace = st.miesiace; wierszeMiesiecy();
+    $('miesiace-ramka').hidden = !st.miesiace.length;
     historiaSloika();
   }
 
@@ -921,10 +1225,13 @@
   /** Pola ustawień pokazują to, co naprawdę zapisane. */
   function polaUstawien() {
     const u = stan.ustawienia;
-    $('u-imie').value = u.imie; $('u-punkty').value = u.punktyZaSesje; $('u-sesji').value = u.sesjiDziennie; $('u-cel').value = u.celPunkty; $('u-opis').value = u.celOpis;
+    $('u-imie').value = u.imie; $('u-punkty').value = u.punktyZaSesje; $('u-sesji').value = u.sesjiDziennie;
     $('u-premia-pewne').value = u.premiaPewne; $('u-premia-dni').value = u.premiaDni;
+    $('u-haslo').value = u.haslo || S.HASLO_DOMYSLNE;
+    $('u-budzet').value = u.budzetZl; $('u-cena').value = u.cena100Zl;
+    $('u-cwicz').value = WYBORY_CWICZ.includes(u.cwicz) ? u.cwicz : 'samo';
   }
-  const POLA_NAGRODY = ['imie', 'punktyZaSesje', 'sesjiDziennie', 'celPunkty', 'celOpis', 'premiaPewne', 'premiaDni'];
+  const POLA_NAGRODY = ['imie', 'punktyZaSesje', 'sesjiDziennie', 'premiaPewne', 'premiaDni', 'haslo', 'budzetZl', 'cena100Zl'];
   const wybierz = (o, klucze) => Object.fromEntries(klucze.map(k => [k, o[k]]));
   /** Krok cofania dla zmiany ustawień: wartości przed i po. */
   function zmianaUstawien(opis, przed, po) {
@@ -941,25 +1248,31 @@
     u.imie = $('u-imie').value.trim().slice(0, 20);
     u.punktyZaSesje = liczba($('u-punkty').value, 1, 100, u.punktyZaSesje);
     u.sesjiDziennie = liczba($('u-sesji').value, 1, 5, u.sesjiDziennie);
-    u.celPunkty = liczba($('u-cel').value, 10, 10000, u.celPunkty);
-    u.celOpis = $('u-opis').value.trim().slice(0, 40) || u.celOpis;
     u.premiaPewne = liczba($('u-premia-pewne').value, 0, 100, u.premiaPewne);
+    u.haslo = $('u-haslo').value.trim().slice(0, 60) || u.haslo || S.HASLO_DOMYSLNE; // puste pole zostawia poprzednie hasło
+    // Kwoty z przecinkiem albo kropką; puste pole zostawia poprzednią wartość (puste nie znaczy 0 zł).
+    const kwota = (v, min, max, dom) => { const t = String(v).trim().replace(',', '.'); const n = Math.round(Number(t) * 100) / 100; return t && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dom; };
+    u.budzetZl = kwota($('u-budzet').value, 0, 10000, u.budzetZl);
+    u.cena100Zl = kwota($('u-cena').value, 0.5, 100, u.cena100Zl);
     u.premiaDni = liczba($('u-premia-dni').value, 0, 100, u.premiaDni);
     zapisz();
     // Pola pokazują to, co naprawdę zapisane (na przykład 5 zamiast wpisanych 50 sesji).
     // Sukces bez komunikatu: zapis działa od razu, a pola pokazują to, co zapisane.
     polaUstawien();
-    zmianaUstawien(u.imie !== przed.imie ? 'zmiana imienia' : 'zmiana ustawień słoika', przed, wybierz(u, POLA_NAGRODY));
+    zmianaUstawien(u.imie !== przed.imie ? 'zmiana imienia' : u.haslo !== przed.haslo ? 'zmiana hasła' : 'zmiana ustawień Robuxów', przed, wybierz(u, POLA_NAGRODY));
   }
 
-  /** Wpis w słoiku (wymiana albo bonus) z punktami; zwraca false, gdy nie ma czego zmienić. */
+  /** Wpis w historii Robuxów (bonus albo wypłata); zwraca false, gdy nie ma czego zmienić. */
   function dodajWpis(w) {
     if (stan.sloik.historia.includes(w)) return false;
     stan.sloik.historia.push(w); stan.sloik.punkty += w.zmiana;
     zapisz(); panelSloika(); return true;
   }
   function usunWpis(w) {
-    const h = stan.sloik.historia, i = h.lastIndexOf(w);
+    // Po wymianie z innym urządzeniem wpis jest nowym obiektem, więc szukamy go też po treści (S.kluczWpisu).
+    const h = stan.sloik.historia, k = S.kluczWpisu(w);
+    let i = h.lastIndexOf(w);
+    if (i < 0) for (let j = h.length - 1; j >= 0; j--) if (S.kluczWpisu(h[j]) === k) { i = j; break; }
     if (i < 0 || stan.sloik.punkty - w.zmiana < 0) return false;
     h.splice(i, 1); stan.sloik.punkty -= w.zmiana; pochowaj(w);
     zapisz(); panelSloika(); return true;
@@ -967,27 +1280,9 @@
   /** Wpis cofnięty tutaj znika też na innych urządzeniach (wspólne postępy). */
   function pochowaj(w) { stan.sloik.usuniete = (stan.sloik.usuniete || []).concat([S.kluczWpisu(w)]).slice(-300); }
 
-  // Wymiana bez pytania. Przed celem wymienia to, co jest; ostatnią wymianę cofa „Cofnij wymianę” albo Ctrl+Z.
-  function wymien() {
-    const u = stan.ustawienia, ile = Math.min(stan.sloik.punkty, u.celPunkty);
-    if (ile <= 0) return;
-    const wpis = { ts: Date.now(), zmiana: -ile, powod: 'wymiana', opis: `wymiana na: ${u.celOpis}` };
-    dodajWpis(wpis);
-    // Ponowienie to nowy wpis (nowy czas), bo cofnięty zostaje cofnięty na wszystkich urządzeniach.
-    let w = wpis;
-    krok('wymiana na nagrodę', () => usunWpis(w), () => dodajWpis(w = { ...w, ts: Date.now() }));
-  }
-
-  function cofnijWymiane() {
-    const h = stan.sloik.historia, ost = h[h.length - 1];
-    if (!ost || ost.powod !== 'wymiana') return;
-    h.pop(); stan.sloik.punkty -= ost.zmiana; pochowaj(ost);
-    zapisz(); panelSloika();
-  }
-
   function dodajBonus() {
     const n = Math.round(Number($('u-bonus').value));
-    if (!Number.isFinite(n) || n < 1 || n > 500) { powiedz('bonus-info', 'Wpisz od 1 do 500 punktów.', true); return; }
+    if (!Number.isFinite(n) || n < 1 || n > 500) { powiedz('bonus-info', 'Wpisz od 1 do 500 Robuxów.', true); return; }
     const opis = $('u-bonus-opis').value.trim().slice(0, 40);
     const wpis = { ts: Date.now(), zmiana: n, powod: 'bonus', opis };
     dodajWpis(wpis);
@@ -1060,7 +1355,7 @@
   }  function panelZgadywania(p) {
     const u = stan.ustawienia, s = (p.ms / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
     const bez = Number.isFinite(u.pomylekBezKary) ? u.pomylekBezKary : 2;
-    $('zgadywanie-info').textContent = (u.punktZaPomylke === false ? 'Pomyłki nic nie kosztują. ' : `Od pomyłki nr ${bez + 1} w sesji każda kosztuje punkt, ale sesja daje najmniej 5. „Nie wiem” nic nie kosztuje. `)
+    $('zgadywanie-info').textContent = (u.punktZaPomylke === false ? 'Pomyłki nic nie kosztują. ' : `Od pomyłki nr ${bez + 1} w sesji każda kosztuje jednego Robuxa, ale sesja daje najmniej ${Math.ceil(u.punktyZaSesje / 2)}. „Nie wiem” nic nie kosztuje. `)
       + `Po drugim zgadywaniu, czyli złej odpowiedzi szybszej niż ${s} s, karta prosi, żeby pomyśleć chwilę${p.zDanych ? ` (to 10% najszybszych z ${p.dobrych} dobrych odpowiedzi).` : ` (od 20 dobrych odpowiedzi próg liczy się z jej czasów, teraz ${p.dobrych}).`}`;
     $('u-kara').value = u.punktZaPomylke === false ? 'nie' : 'tak'; $('u-bez-kary').value = String(bez); $('u-bez-kary').disabled = u.punktZaPomylke === false;
   }
@@ -1092,12 +1387,35 @@
   // --- Zdarzenia -----------------------------------------------------------------------------------
 
   function podepnij() {
-    $('przycisk-cwicz').addEventListener('click', () => przyDoroslym(() => zacznijSesje('tabliczka')));
+    $('przycisk-cwicz').addEventListener('click', () => przyDoroslym(() => zacznijSesje(S.rodzajCwicz(stan.ustawienia))));
     $('przycisk-reszta').addEventListener('click', () => przyDoroslym(() => zacznijSesje('reszta')));
     $('przycisk-klasowka').addEventListener('click', () => przyDoroslym(() => zacznijSesje('klasowka')));
     $('przycisk-slupek').addEventListener('click', () => przyDoroslym(zacznijSlupek));
-    $('przycisk-sloik').addEventListener('click', pokazSloik);
+    $('przycisk-sloik').addEventListener('click', () => pokazSloik(true));
+    $('progi').addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-prog]'); if (!b || b.disabled) return;
+      const p = Number(b.dataset.prog);
+      wybranyProg = wybranyProg === p ? 0 : p;
+      $('wyplata-info').textContent = ''; powiedz('wyplata-blad', '');
+      odswiezSloik();
+      if (wybranyProg >= S.HASLO_OD) setTimeout(() => $('wyplata-haslo').focus(), 0);
+    });
+    $('wyplac').addEventListener('click', wyplac);
+    $('wyplata-haslo').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); wyplac(); } });
+    $('u-cwicz').addEventListener('change', ev => {
+      const przed = { cwicz: WYBORY_CWICZ.includes(stan.ustawienia.cwicz) ? stan.ustawienia.cwicz : 'samo' };
+      stan.ustawienia.cwicz = WYBORY_CWICZ.includes(ev.target.value) ? ev.target.value : 'samo'; zapisz();
+      zmianaUstawien('zmiana ćwiczenia', przed, { cwicz: stan.ustawienia.cwicz });
+    });
     $('przycisk-rodzice').addEventListener('click', pokazPin);
+    $('przycisk-postepy').addEventListener('click', pokazPostepy);
+    $('postepy-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
+    $('dzien-po-dniu').addEventListener('click', () => { dniTeraz = null; pokazDni(); });
+    $('dni-wroc').addEventListener('click', wsteczDni);
+    $('dni-lista').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-dzien]'); if (!b || !dniTeraz) return;
+      dniTeraz.dzien = Number(b.dataset.dzien); rysujDni(); window.scrollTo(0, 0); $('dni-tytul').focus({ preventScroll: true });
+    });
     $('klawiatura').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawisz(b.dataset.k); });
     $('klawiatura-slupek').addEventListener('click', ev => { const b = ev.target.closest('button[data-k]'); if (b) klawiszSlupek(b.dataset.k); });
     $('podpowiedz').addEventListener('click', () => {
@@ -1179,10 +1497,9 @@
     $('rodzice-wroc').addEventListener('click', () => { odswiezStart(); pokaz('start'); });
     $('zakladki').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) wybierzZakladke(b.dataset.id); });
     $('nagroda-formularz').addEventListener('submit', zapiszNagrode);
-    for (const id of ['u-punkty', 'u-sesji', 'u-cel', 'u-opis', 'u-premia-pewne', 'u-premia-dni']) $(id).addEventListener('change', () => zapiszNagrode());
+    for (const id of ['u-punkty', 'u-sesji', 'u-premia-pewne', 'u-premia-dni', 'u-haslo', 'u-budzet', 'u-cena']) $(id).addEventListener('change', () => { zapiszNagrode(); panelSloika(); });
     $('u-imie').addEventListener('change', () => zapiszNagrode());
-    $('wymien').addEventListener('click', wymien);
-    $('cofnij-wymiane').addEventListener('click', cofnijWymiane);
+
     $('dodaj-bonus').addEventListener('click', dodajBonus);
     $('pobierz-csv').addEventListener('click', pobierz);
     if ((NATYWNA && NATYWNA.wyslij) || (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] }))) {
@@ -1238,7 +1555,7 @@
         return;
       }
       // Escape cofa ze Słoika, PIN-u i widoku rodziców. W sesji nie: łatwo o pomyłkę.
-      if (ev.key === 'Escape' && (e === 'sloik' || e === 'pin' || e === 'rodzice')) { wstecz(); ev.preventDefault(); return; }
+      if (ev.key === 'Escape' && (e === 'sloik' || e === 'pin' || e === 'rodzice' || e === 'dni' || e === 'postepy')) { wstecz(); ev.preventDefault(); return; }
       if ((e !== 'sesja' && e !== 'slupek') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
       const kl = e === 'slupek' ? klawiszSlupek : klawisz;
       if (/^[0-9]$/.test(ev.key)) { kl(ev.key); ev.preventDefault(); }
@@ -1257,7 +1574,7 @@
     podepnij();
     if (globalThis.Wspolne) {
       Wspolne.podlacz({ stan: () => stan, zastap: zastapStan, moznaTeraz: () => ['start', 'sloik'].includes(document.body.dataset.ekran),
-        poSynchronizacji: () => { if (document.body.dataset.ekran === 'rodzice') panelWspolnych(); } });
+        poSynchronizacji: () => { const e = document.body.dataset.ekran; if (e === 'rodzice') panelWspolnych(); else if (e === 'dni') pokazDni(); } });
     }
     odswiezStart();
     pokaz('start');
@@ -1285,6 +1602,7 @@
     if (e === 'sesja') zakonczSesje();
     else if (e === 'slupek') koniecSlupka();
     else if (e === 'przerwa') { if (przerwaZ === 'slupek') koniecSlupka(); else zakonczSesje(); }
+    else if (e === 'dni') wsteczDni();
     else { odswiezStart(); pokaz('start'); }
     return true;
   }

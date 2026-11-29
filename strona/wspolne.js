@@ -91,6 +91,13 @@
     return true;
   }
 
+  // Dziennik odpowiedzi z 60 dni jedzie razem z kopią stanu (pole dziennik, 29.11.2026: „Dzień po dniu” u rodzica na innym telefonie).
+  const odCzystosci = s => ((s && s.czystosc) || {}).od || 0;
+  async function mojDziennik() {
+    let l = []; try { l = await globalThis.Baza.odpowiedzi(); } catch (e) { /* bez bazy */ }
+    return S.dziennikDoWysylki(l, Date.now(), odCzystosci(app.stan()));
+  }
+
   async function synchronizuj() {
     const k = kanal();
     if (!k || !app) return;
@@ -100,26 +107,34 @@
       const teraz = Date.now();
       if ((i.pauzaDo || 0) > teraz) return;
       try {
-        const kopie = await kopieNaKanale(k), ja = urzadzenie(), hLok = S.skrotStanu(app.stan());
-        const najnowsze = new Map();
+        const kopie = await kopieNaKanale(k), ja = urzadzenie(), hLok = S.skrotWysylki(app.stan(), await mojDziennik());
+        const najnowsze = new Map(), obce = [];
+        let czystosc = app.stan().czystosc || { od: 0, kiedy: 0 };
         for (const c of kopie) if (c.u !== ja) najnowsze.set(c.u, c);
         for (const c of najnowsze.values()) {
           if (c.h === hLok || (i.scalone || []).includes(c.h) || odlozone.some(o => o.h === c.h)) continue;
           const r = await fetch(c.url, { cache: 'no-store' });
           if (!r.ok) continue;
-          try { odlozone.push({ h: c.h, s: JSON.parse(await rozpakuj(await r.arrayBuffer(), c.nazwa)) }); } catch (e) { /* uszkodzona kopia: pomijamy */ }
+          try {
+            const s = JSON.parse(await rozpakuj(await r.arrayBuffer(), c.nazwa));
+            if (Array.isArray(s.dziennik)) obce.push(...s.dziennik.map(S.czystaOdpowiedz).filter(Boolean));
+            if (s.czystosc && (s.czystosc.kiedy || 0) > (czystosc.kiedy || 0)) czystosc = s.czystosc;
+            odlozone.push({ h: c.h, s });
+          } catch (e) { /* uszkodzona kopia: pomijamy */ }
         }
+        // Odpowiedzi innych urządzeń wchodzą od razu: nie zmieniają stanu, więc mogą też w trakcie ćwiczenia.
+        if (obce.length) await globalThis.Baza.dodajOdpowiedzi(S.dziennikDoWysylki(obce, Date.now(), czystosc.od || 0));
         zastosuj();
         i = info();
         if (odlozone.length) return; // ćwiczenie trwa: łączymy i wysyłamy po powrocie na start
-        const stan = app.stan(), h = S.skrotStanu(stan);
+        const stan = app.stan(), dziennik = await mojDziennik(), h = S.skrotWysylki(stan, dziennik);
         i.blad = 0; i.pauzaDo = 0;
         if (kopie.some(c => c.h === h)) { i.razem = Date.now(); zapiszInfo(i); return; }
         const wyslane = (i.wyslane || []).filter(w => w.t > teraz - DOBA);
         if (!S.maTresc(stan) || wyslane.length >= NA_DOBE) { zapiszInfo(i); return; }
         const odOstatniej = teraz - Math.max(0, ...wyslane.map(w => w.t));
         if (odOstatniej < ODSTEP_MS) { zapiszInfo(i); ponow(ODSTEP_MS - odOstatniej + 500); return; }
-        const { blob, nazwa } = await spakuj(JSON.stringify(S.doWysylki(stan)));
+        const { blob, nazwa } = await spakuj(JSON.stringify({ ...S.doWysylki(stan), dziennik }));
         const opis = `tabliczka 1 ${ja} ${h} ${S.ostatniaAktywnosc(stan)}`;
         const w = await fetch(`${SERWER}/${k}?filename=${nazwa}&message=${encodeURIComponent(opis)}&firebase=no`, { method: 'POST', body: blob });
         if (!w.ok) throw Object.assign(new Error(`HTTP ${w.status}`), { status: w.status });

@@ -30,7 +30,7 @@
   </header>
   <div class="kafle" id="kafle" aria-label="Menu. Kafelki można przestawiać: przeciągnij albo Alt i strzałka.">
     <button class="wz-przycisk wz-pelny kafel kafel-glowny" data-id="cwicz" id="przycisk-cwicz" type="button">
-      <span class="kafel-tytul">Ćwicz</span>
+      <span class="kafel-tytul" id="cwicz-tytul">Ćwicz</span>
       <span class="kafel-opis" id="cwicz-opis"></span>
     </button>
     <button class="wz-przycisk kafel" data-id="klasowka" id="przycisk-klasowka" type="button">
@@ -46,9 +46,13 @@
       <span class="kafel-opis" id="slupek-opis"></span>
     </button>
     <button class="wz-przycisk kafel" data-id="sloik" id="przycisk-sloik" type="button">
-      <span class="kafel-tytul">Słoik</span>
+      <span class="kafel-tytul">Robuxy</span>
       <span class="kafel-opis" id="sloik-opis"></span>
-      <span class="pasek" aria-hidden="true"><span id="sloik-pasek"></span></span>
+      <span class="skala skala-mala" id="sloik-skala" aria-hidden="true"></span>
+    </button>
+    <button class="wz-przycisk kafel" data-id="postepy" id="przycisk-postepy" type="button">
+      <span class="kafel-tytul">Moje postępy</span>
+      <span class="kafel-opis" id="postepy-opis"></span>
     </button>
     <button class="wz-przycisk kafel" data-id="rodzice" id="przycisk-rodzice" type="button">
       <span class="kafel-tytul">Dla rodziców</span>
@@ -62,7 +66,7 @@
   <div class="sesja-gora">
     <button class="wz-przycisk cichy" id="sesja-koniec" type="button"><span class="t">Zakończ</span></button>
     <div class="postep" role="progressbar" aria-label="Postęp sesji" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="postep"><span id="postep-pasek"></span></div>
-    <button class="wz-przycisk cichy" id="podpowiedz" type="button"><span class="t">Pomóż mi</span></button>
+    <button class="wz-przycisk cichy" id="podpowiedz" type="button"><svg class="ikona-zarowka" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 10.4a4.6 4.6 0 1 1 4.8 0c-.5.4-.7.9-.7 1.5v.4H6.3v-.4c0-.6-.2-1.1-.7-1.5zM6.4 14.6h3.2"/></svg><span class="t">Pomóż mi</span></button>
   </div>
   <section class="karta-pytania" id="karta" aria-live="polite">
     <p class="dzialanie" id="dzialanie" tabindex="-1"></p>
@@ -139,18 +143,54 @@
   </div>
 </main>
 
-<!-- Słoik -->
+<!-- Robuxy (do 28.11.2026 słoik; identyfikatory sloik-… zostały, bo od nich zależą zapisana kolejność kafelków i testy) -->
 <main id="sloik" class="ekran ekran-srodek" hidden>
   <nav class="nawigacja"><button class="wz-przycisk cichy wstecz" id="sloik-wroc" type="button"><svg class="ikona-wstecz" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="t">Wróć</span></button></nav>
   <div class="tresc-srodek">
-    <p class="nad">Słoik</p>
-    <h1 tabindex="-1"><span id="sloik-punkty">0</span> punktów</h1>
+    <h1 tabindex="-1"><span id="sloik-punkty">0</span><span id="sloik-jednostka">&nbsp;Robuxów</span></h1>
     <p class="wstep" id="sloik-cel"></p>
-    <div class="sloik-rysunek" aria-hidden="true"><div class="sloik-wypelnienie" id="sloik-wypelnienie"></div></div>
+    <div class="skala" id="skala" role="img"></div>
+    <div class="progi" id="progi" role="group" aria-label="Wypłata Robuxów">
+      <button class="wz-przycisk" type="button" data-prog="40" aria-pressed="false"><span class="t">40</span></button>
+      <button class="wz-przycisk" type="button" data-prog="80" aria-pressed="false"><span class="t">80</span></button>
+      <button class="wz-przycisk" type="button" data-prog="400" aria-pressed="false"><span class="t">400</span></button>
+      <button class="wz-przycisk" type="button" data-prog="800" aria-pressed="false"><span class="t">800</span></button>
+      <button class="wz-przycisk" type="button" data-prog="1000" aria-pressed="false"><span class="t">1000</span></button>
+      <button class="wz-przycisk" type="button" data-prog="1200" aria-pressed="false"><span class="t">1200</span></button>
+      <button class="wz-przycisk" type="button" data-prog="1700" aria-pressed="false"><span class="t">1700</span></button>
+      <button class="wz-przycisk" type="button" data-prog="3150" aria-pressed="false"><span class="t">3150</span></button>
+    </div>
+    <section class="wyplata" id="wyplata" hidden>
+      <p class="wyplata-opis" id="wyplata-opis"></p>
+      <div id="wyplata-haslo-wiersz" hidden>
+        <label class="pole-etykieta" for="wyplata-haslo">Hasło od rodziców</label>
+        <input class="pole" id="wyplata-haslo" type="password" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <p class="drugi" id="wyplata-blad" aria-live="assertive"></p>
+      <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk wz-pelny przycisk" id="wyplac" type="button"><span class="t">Wypłać</span></button></div>
+    </section>
+    <p class="punkty" id="wyplata-info" aria-live="polite"></p>
     <p class="drugi" id="sloik-zasady"></p>
-    <p class="nad sloik-ostatnio-tytul" id="sloik-ostatnio-tytul">Ostatnio w słoiku</p>
+    <p class="nad sloik-ostatnio-tytul" id="sloik-ostatnio-tytul">Ostatnio</p>
     <ul class="historia" id="sloik-ostatnio"></ul>
   </div>
+</main>
+
+<!-- Moje postępy (29.11.2026): dla Mai bez PIN-u, tylko do oglądania. Karty dziedzin przestawia się jak kafelki. -->
+<main id="postepy" class="ekran ekran-dni" hidden>
+  <nav class="nawigacja"><button class="wz-przycisk cichy wstecz" id="postepy-wroc" type="button"><svg class="ikona-wstecz" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="t">Wróć</span></button></nav>
+  <h1 tabindex="-1">Moje postępy</h1>
+  <div id="moje-dziedziny" aria-label="Dziedziny. Karty można przestawiać: przytrzymaj i przeciągnij albo Alt i strzałka."></div>
+  <p class="legenda" id="legenda-moje"></p>
+</main>
+
+<!-- Dzień po dniu (29.11.2026): dla rodziców, piętro niżej niż zakładka Odpowiedzi -->
+<main id="dni" class="ekran ekran-dni" hidden>
+  <nav class="nawigacja"><button class="wz-przycisk cichy wstecz" id="dni-wroc" type="button"><svg class="ikona-wstecz" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg><span class="t">Wróć</span></button></nav>
+  <h1 tabindex="-1" id="dni-tytul">Dzień po dniu</h1>
+  <p class="podsumowanie" id="dni-opis"></p>
+  <div class="dni-lista" id="dni-lista"></div>
+  <div id="dzien-sesje" hidden></div>
 </main>
 
 <!-- PIN rodziców -->
@@ -177,16 +217,18 @@
     <button class="wz-przycisk" role="tab" data-id="reszta" type="button" aria-selected="false"><span class="t">Z resztą</span></button>
     <button class="wz-przycisk" role="tab" data-id="slupek" type="button" aria-selected="false"><span class="t">Słupek</span></button>
     <button class="wz-przycisk" role="tab" data-id="odpowiedzi" type="button" aria-selected="false"><span class="t">Odpowiedzi</span></button>
-    <button class="wz-przycisk" role="tab" data-id="nagroda" type="button" aria-selected="false"><span class="t">Słoik</span></button>
+    <button class="wz-przycisk" role="tab" data-id="nagroda" type="button" aria-selected="false"><span class="t">Robuxy</span></button>
     <button class="wz-przycisk" role="tab" data-id="dane" type="button" aria-selected="false"><span class="t">Ustawienia</span></button>
   </div>
 
   <section class="panel" id="panel-mnozenie" role="tabpanel">
+    <div class="proc" id="proc-mnozenie"></div>
     <p class="drugi" id="rodzice-zestaw" hidden></p>
     <div class="siatka-ramka"><table class="siatka" id="siatka-mnozenie"></table></div>
     <p class="legenda" id="legenda-mnozenie"></p>
   </section>
   <section class="panel" id="panel-dzielenie" role="tabpanel" hidden>
+    <div class="proc" id="proc-dzielenie"></div>
     <div class="siatka-ramka"><table class="siatka" id="siatka-dzielenie"></table></div>
     <p class="legenda" id="legenda-dzielenie"></p>
   </section>
@@ -202,6 +244,7 @@
       </div>
       <p class="drugi" id="modul-reszta-info"></p>
     </div>
+    <div class="proc" id="proc-reszta"></div>
     <div class="siatka-ramka"><table class="siatka" id="siatka-reszta"></table></div>
     <p class="legenda" id="legenda-reszta"></p>
   </section>
@@ -222,12 +265,14 @@
       </div>
     </div>
     <h2>Poziom</h2>
+    <div class="proc" id="proc-slupek"></div>
     <p id="slupek-poziom"></p>
     <p class="drugi">Poziom rośnie po dwóch zadaniach z najwyżej jedną pomyłką, a spada po zadaniu z czterema.</p>
     <h2>Pomyłki w ostatnich zadaniach</h2>
     <ul class="historia" id="slupek-pomylki"></ul>
   </section>
   <section class="panel" id="panel-odpowiedzi" role="tabpanel" hidden>
+    <button class="wz-przycisk dzien-wiersz przycisk-dni" type="button" id="dzien-po-dniu"><span class="t">Dzień po dniu</span><svg class="ikona-wstecz" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></button>
     <p class="drugi">W tabeli jest każda odpowiedź z czasem. Otwiera się w Excelu.</p>
     <div class="przyciski przyciski-lewo przyciski-blisko">
       <button class="wz-przycisk wz-pelny przycisk" type="button" id="pobierz-csv"><span class="t">Pobierz tabelę</span></button>
@@ -237,9 +282,9 @@
     <h2>Pomyłki</h2>
     <p class="drugi" id="zgadywanie-info"></p>
     <div class="wiersz-pola przyciski-blisko">
-      <label class="tylko-czytnik" for="u-kara">Punkt mniej za pomyłkę</label>
+      <label class="tylko-czytnik" for="u-kara">Robux mniej za pomyłkę</label>
       <select class="pole pole-krotkie" id="u-kara">
-        <option value="tak">Punkt mniej za pomyłkę</option>
+        <option value="tak">Robux mniej za pomyłkę</option>
         <option value="nie">Pomyłki bez kary</option>
       </select>
       <label class="pole-etykieta etykieta-w-rzedzie" for="u-bez-kary">Bez kary</label>
@@ -259,28 +304,30 @@
   </section>
   <section class="panel" id="panel-nagroda" role="tabpanel" hidden>
     <form id="nagroda-formularz" class="formularz formularz-szeroki">
+      <p class="budzet-info" id="budzet-info"></p>
+      <p class="drugi" id="nagroda-info" aria-live="polite"></p>
       <div class="pola-dwa">
-        <div><label class="pole-etykieta" for="u-punkty">Punkty za sesję</label><input class="pole" id="u-punkty" type="number" min="1" max="100" inputmode="numeric"></div>
-        <div><label class="pole-etykieta" for="u-sesji">Sesji z punktami na dzień</label><input class="pole" id="u-sesji" type="number" min="1" max="5" inputmode="numeric"></div>
-        <div><label class="pole-etykieta" for="u-cel">Punktów do nagrody</label><input class="pole" id="u-cel" type="number" min="10" max="10000" inputmode="numeric"></div>
-        <div><label class="pole-etykieta" for="u-opis">Nagroda</label><input class="pole" id="u-opis" maxlength="40"></div>
+        <div><label class="pole-etykieta" for="u-budzet">Budżet na miesiąc (zł)</label><input class="pole" id="u-budzet" type="number" min="0" max="10000" step="1" inputmode="numeric"></div>
+        <div><label class="pole-etykieta" for="u-cena">Cena 100 Robuxów (zł)</label><input class="pole" id="u-cena" type="number" min="0.5" max="100" step="0.01" inputmode="decimal"></div>
+        <div><label class="pole-etykieta" for="u-punkty">Robuxy za sesję</label><input class="pole" id="u-punkty" type="number" min="1" max="100" inputmode="numeric"></div>
+        <div><label class="pole-etykieta" for="u-sesji">Sesji z Robuxami na dzień</label><input class="pole" id="u-sesji" type="number" min="1" max="5" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-premia-pewne">Premia: 5 pewnych</label><input class="pole" id="u-premia-pewne" type="number" min="0" max="100" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-premia-dni">Premia: 5 dni z rzędu</label><input class="pole" id="u-premia-dni" type="number" min="0" max="100" inputmode="numeric"></div>
       </div>
-      <p class="drugi" id="nagroda-info" aria-live="polite"></p>
-      <div class="przyciski przyciski-lewo przyciski-blisko">
-        <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="wymien"><span class="t">Wymień na nagrodę</span></button>
-        <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="cofnij-wymiane" aria-label="Cofnij wymianę"><span class="t">Cofnij</span></button>
-      </div>
-      <h2>Bonus poza dziennym limitem</h2>
+      <label class="pole-etykieta" for="u-haslo">Hasło do wypłat od 800</label>
+      <input class="pole" id="u-haslo" maxlength="60" autocomplete="off" spellcheck="false">
       <div class="pola-bonus">
-        <div><label class="pole-etykieta" for="u-bonus">Punkty</label><input class="pole" id="u-bonus" type="number" min="1" max="500" inputmode="numeric"></div>
+        <div><label class="pole-etykieta" for="u-bonus">Bonus (Robuxy)</label><input class="pole" id="u-bonus" type="number" min="1" max="500" inputmode="numeric"></div>
         <div><label class="pole-etykieta" for="u-bonus-opis">Za co (dziecko to zobaczy)</label><input class="pole" id="u-bonus-opis" maxlength="40" placeholder="za cały tydzień"></div>
       </div>
-      <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="dodaj-bonus"><span class="t">Dodaj do słoika</span></button></div>
+      <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="dodaj-bonus"><span class="t">Dodaj Robuxy</span></button></div>
       <p class="drugi" id="bonus-info" aria-live="polite"></p>
     </form>
-    <h2>Ostatnio w słoiku</h2>
+    <h2>Wypłaty</h2>
+    <p class="drugi" id="wyplaty-razem"></p>
+    <div class="tabela-ramka ramka-blok" id="miesiace-ramka"><table class="tabela" id="tabela-miesiecy"><thead><tr id="miesiace-naglowek"></tr></thead><tbody id="miesiace-cialo"></tbody></table></div>
+    <ul class="historia" id="wyplaty-historia"></ul>
+    <h2>Ostatnio</h2>
     <ul class="historia" id="sloik-historia"></ul>
   </section>
   <section class="panel" id="panel-dane" role="tabpanel" hidden>
@@ -295,6 +342,14 @@
       <p class="drugi" id="pin-info" aria-live="polite"></p>
     </div>
     <div class="wiersz-pola ekran-dziecka">
+      <label class="tylko-czytnik" for="u-cwicz">Co ćwiczy „Ćwicz”</label>
+      <select class="pole pole-krotkie" id="u-cwicz">
+        <option value="samo">Ćwicz: samo</option>
+        <option value="mnozenie">Ćwicz: mnożenie</option>
+        <option value="dzielenie">Ćwicz: dzielenie</option>
+        <option value="polowa">Ćwicz: połowa</option>
+        <option value="klasowka">Ćwicz: przed klasówką</option>
+      </select>
       <label class="tylko-czytnik" for="u-dorosly">Ćwiczenie przy dorosłym, otwierane PIN-em rodzica</label>
       <select class="pole pole-krotkie" id="u-dorosly">
         <option value="nie">Ćwiczenie: samodzielne</option>
@@ -317,9 +372,7 @@
       <div class="przyciski przyciski-lewo przyciski-blisko" id="wspolne-rzad"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="wspolne-link"><span class="t">Link dla innego urządzenia</span></button></div>
       <p class="drugi" id="wspolne-info" aria-live="polite"></p>
     </div>
-    <p class="drugi">Kafelki i zakładki: przytrzymaj i przeciągnij.</p>
-    <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="przywroc-kolejnosc"><span class="t">Przywróć kolejność</span></button></div>
-    <p class="drugi od-nowa">Od nowa: kasuje odpowiedzi, słoik i ustawienia.</p>
+    <div class="przyciski przyciski-lewo przyciski-blisko"><button class="wz-przycisk przycisk przycisk-drugi" type="button" id="przywroc-kolejnosc" data-dymek="Kafelki, zakładki i kolumny przestawiasz: przytrzymaj i przeciągnij"><span class="t">Przywróć kolejność</span></button></div>
     <div class="przyciski przyciski-lewo przyciski-blisko">
       <button class="wz-przycisk przycisk przycisk-drugi przycisk-niszczy" type="button" id="wyczysc"><span class="t">Wyczyść wszystko</span></button>
       <button class="wz-przycisk przycisk przycisk-drugi" type="button" id="cofnij-wyczyszczenie" aria-label="Cofnij wyczyszczenie"><span class="t">Cofnij</span></button>
