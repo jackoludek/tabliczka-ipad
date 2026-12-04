@@ -62,12 +62,33 @@
   }
   let idKlasowki = null;
 
+  /** Przed klasówką z działu III (4.12.2026, Jacek przez rozmowę „Matma Mai”: kąty i skala). Odejmowanie od 180 (o:x, „180 − 42”,
+   *  x od 20 do 160), połowa liczb parzystych do 48 (h:n jak w dziale II, od 42 do 48 nowe), dzielenie przez 4 i 8 (q:n:k, skala 1 : 4
+   *  i 1 : 8), podwojenie do 24 (p:k jak w dziale II), mnożenie przez 3 i 4 liczb od 10 do 24 (w:k:n, skala 3 : 1) i 180 : (k + 1)
+   *  dla kątów przyległych „k razy większy” (c:k). Połowa i podwojenie to te same h i p co w dziale II, więc postęp jest wspólny. */
+  const CZESCI_KATA = [1, 2, 3, 4, 5, 8];
+  const OD_DZIELENIA = { 4: 8, 8: 16 };
+  function katy() {
+    const lista = [];
+    for (let x = 20; x <= 160; x++) lista.push({ id: `o:${x}`, typ: 'o', a: x });
+    for (let n = 10; n <= 48; n += 2) lista.push({ id: `h:${n}`, typ: 'h', a: n });
+    for (const k of [4, 8]) for (let n = OD_DZIELENIA[k]; n <= 48; n += k) lista.push({ id: `q:${n}:${k}`, typ: 'q', a: n, b: k });
+    for (let k = 10; k <= 24; k++) lista.push({ id: `p:${k}`, typ: 'p', a: k });
+    for (const k of [3, 4]) for (let n = 10; n <= 24; n++) lista.push({ id: `w:${k}:${n}`, typ: 'w', a: k, b: n });
+    for (const k of CZESCI_KATA) lista.push({ id: `c:${k}`, typ: 'c', a: k });
+    return lista;
+  }
+  let idKatow = null;
+  /** Co ćwiczy kafelek „Przed klasówką”: dział III (kąty i skala), a dział II (połowa i × 3, 4, 6), gdy rodzice wybrali go w Ustawieniach. */
+  function rodzajKlasowki(ustawienia) { return ((ustawienia && ustawienia.moduly) || {}).klasowka === 'ii' ? 'klasowka' : 'katy'; }
+
   /** Pula działań jednego rodzaju sesji: 'tabliczka' (100), 'reszta' (72), 'klasowka' (48), a od 29.11.2026 z wyboru rodziców
    *  dla „Ćwicz” (Jacek: „przełączać np. z ćwiczenia na start mnożenia na dzielenie”): 'mnozenie' (36), 'dzielenie' (64)
    *  i 'polowa' (16 połówek od 10 do 40). Działania są te same co w „Ćwicz”, więc postęp jest wspólny. */
   function pula(rodzaj) {
     if (rodzaj === 'reszta') return reszty();
     if (rodzaj === 'klasowka') return klasowka();
+    if (rodzaj === 'katy') return katy();
     if (rodzaj === 'mnozenie') return wszystkie().filter(d => d.typ === 'm');
     if (rodzaj === 'dzielenie') return wszystkie().filter(d => d.typ === 'd');
     if (rodzaj === 'polowa') return klasowka().filter(d => d.typ === 'h');
@@ -76,6 +97,7 @@
   function zPuli(id, rodzaj) {
     if (rodzaj === 'reszta') return String(id).startsWith('r:');
     if (rodzaj === 'klasowka') { if (!idKlasowki) idKlasowki = new Set(klasowka().map(d => d.id)); return idKlasowki.has(String(id)); }
+    if (rodzaj === 'katy') { if (!idKatow) idKatow = new Set(katy().map(d => d.id)); return idKatow.has(String(id)); }
     if (rodzaj === 'mnozenie') return /^m:/.test(String(id));
     if (rodzaj === 'dzielenie') return /^d:/.test(String(id));
     if (rodzaj === 'polowa') return /^h:/.test(String(id));
@@ -83,7 +105,10 @@
   }
   /** Co ćwiczy „Ćwicz” według wyboru rodziców (ustawienie cwicz): samo dobiera, mnożenie, dzielenie, połowa, przed klasówką. */
   const CWICZ = { samo: 'tabliczka', mnozenie: 'mnozenie', dzielenie: 'dzielenie', polowa: 'polowa', klasowka: 'klasowka' };
-  function rodzajCwicz(ustawienia) { return CWICZ[(ustawienia && ustawienia.cwicz) || 'samo'] || 'tabliczka'; }
+  function rodzajCwicz(ustawienia) {
+    const r = CWICZ[(ustawienia && ustawienia.cwicz) || 'samo'] || 'tabliczka';
+    return r === 'klasowka' ? rodzajKlasowki(ustawienia) : r;
+  }
 
   function dzialanie(id) {
     const [typ, x, y] = String(id).split(':');
@@ -91,15 +116,31 @@
     if (typ === 'm' && n1 >= MIN && n2 <= MAX && n1 <= n2) return { id, typ, a: n1, b: n2 };
     if (typ === 'd' && n2 >= MIN && n2 <= MAX && n1 % n2 === 0 && n1 / n2 >= MIN && n1 / n2 <= MAX) return { id, typ, p: n1, a: n2, b: n1 / n2 };
     if (typ === 'r' && n1 >= MIN && n1 <= MAX && n2 >= 1 && n2 <= MAX) return { id, typ, a: n1, b: n2 };
-    if (typ === 'h' && y === undefined && n1 % 2 === 0 && n1 >= 10 && n1 <= 40) return { id, typ, a: n1 };
-    if (typ === 'p' && y === undefined && Number.isInteger(n1) && n1 >= 10 && n1 <= 20) return { id, typ, a: n1 };
+    if (typ === 'h' && y === undefined && n1 % 2 === 0 && n1 >= 10 && n1 <= 48) return { id, typ, a: n1 };
+    if (typ === 'p' && y === undefined && Number.isInteger(n1) && n1 >= 10 && n1 <= 24) return { id, typ, a: n1 };
+    if (typ === 'o' && y === undefined && Number.isInteger(n1) && n1 >= 20 && n1 <= 160) return { id, typ, a: n1 };
+    if (typ === 'q' && OD_DZIELENIA[n2] && Number.isInteger(n1) && n1 % n2 === 0 && n1 >= OD_DZIELENIA[n2] && n1 <= 48) return { id, typ, a: n1, b: n2 };
+    if (typ === 'w' && (n1 === 3 || n1 === 4) && Number.isInteger(n2) && n2 >= 10 && n2 <= 24) return { id, typ, a: n1, b: n2 };
+    if (typ === 'c' && y === undefined && CZESCI_KATA.includes(n1)) return { id, typ, a: n1 };
     throw new Error(`Nieznane działanie: ${id}`);
   }
 
   /** Wynik: iloczyn albo iloraz. Przy dzieleniu z resztą iloraz (reszta jest we wpisie kolejki). */
-  function wynik(d) { return d.typ === 'm' ? d.a * d.b : d.typ === 'h' ? d.a / 2 : d.typ === 'p' ? 2 * d.a : d.b; }
+  function wynik(d) {
+    if (d.typ === 'm' || d.typ === 'w') return d.a * d.b;
+    if (d.typ === 'h') return d.a / 2;
+    if (d.typ === 'p') return 2 * d.a;
+    if (d.typ === 'o') return 180 - d.a;
+    if (d.typ === 'q') return d.a / d.b;
+    if (d.typ === 'c') return 180 / (d.a + 1);
+    return d.b;
+  }
 
   function tresc(d, odwroc, reszta) {
+    if (d.typ === 'o') return `180 − ${d.a}`;
+    if (d.typ === 'q') return `${d.a} : ${d.b}`;
+    if (d.typ === 'w') return `${d.a} × ${d.b}`;
+    if (d.typ === 'c') return `180 : ${d.a + 1}`;
     if (d.typ === 'h') return `${d.a} : 2`;
     if (d.typ === 'p') return `2 × ${d.a}`;
     if (d.typ === 'm') return odwroc ? `${d.b} × ${d.a}` : `${d.a} × ${d.b}`;
@@ -115,6 +156,12 @@
 
   /** Przybliżona trudność na start (efekt wielkości: 6, 7, 8 trudne; 2, 5, kwadraty łatwiejsze). */
   function trudnosc(d) {
+    // Dział III: od 180 okrągłe łatwiej, a z jednościami zawsze trzeba pożyczyć, więc są równie trudne. Przez 8 trudniej niż przez 4,
+    // × 4 trudniej niż × 3. Zakresy na siebie zachodzą, żeby już pierwsze sesje miały właściwe zadania (dobór dokłada losowo do 2).
+    if (d.typ === 'o') return d.a % 10 === 0 ? 5 : 6;
+    if (d.typ === 'q') return (d.b === 4 ? 9 : 10) + (d.a > 24 ? 1 : 0);
+    if (d.typ === 'w') return (d.a === 3 ? 7 : 8) + (d.b % 10 >= 5 ? 1 : 0);
+    if (d.typ === 'c') return { 1: 4, 2: 6, 5: 7, 8: 7, 3: 8, 4: 8 }[d.a];
     // Połowa: parzyste dziesiątki (20, 24, 28) łatwiej niż nieparzyste (30, 36), bo z nich wychodzi „i pół dziesiątki”.
     if (d.typ === 'h') return d.a === 10 ? 5 : (Math.floor(d.a / 10) % 2 ? 12 : 8) + (d.a % 10 >= 6 ? 1 : 0);
     // Podwojenie: z przeniesieniem (15–19) trudniej.
@@ -131,7 +178,17 @@
   }
 
   /** Sposób na wolne albo pomylone działanie. Nie podaje wyniku wprost. */
+  const SPOSOB_KATA = { 1: 'Połowa ze 180: połowa ze 100 i połowa z 80.', 2: '18 dziesiątek : 3, potem dopisz 0.', 3: 'Przez 4 to dwa razy połowa: najpierw połowa ze 180.',
+    4: 'Przez 5 to przez 10 i podwojenie: 180 : 10, potem podwój.', 5: '18 dziesiątek : 6, potem dopisz 0.', 8: '18 dziesiątek : 9, potem dopisz 0.' };
   function sposob(d, odwroc, reszta) {
+    // Dział III: od 180 najpierw dziesiątki, potem jedności (180 − 42 = 140 − 2); przez 4 to dwa razy połowa; × 3 dziesiątkami osobno.
+    if (d.typ === 'o') {
+      const j = d.a % 10, D = d.a - j;
+      return j ? `Najpierw dziesiątki, potem jedności: 180 − ${D}, potem odejmij ${j}.` : `18 dziesiątek minus ${D / 10}, potem dopisz 0.`;
+    }
+    if (d.typ === 'q') return `Przez ${d.b} to ${d.b === 4 ? 'dwa' : 'trzy'} razy połowa: najpierw połowa z ${d.a}.`;
+    if (d.typ === 'w') { const j = d.b % 10; return j ? `${d.b} to ${d.b - j} i ${j}. Pomnóż każde przez ${d.a} i dodaj.` : `${d.a} × ${d.b / 10}, potem dopisz 0.`; }
+    if (d.typ === 'c') return SPOSOB_KATA[d.a];
     // Połowa i podwojenie na pieniądzach i dziesiątkach osobno, tak jak uczy Maję mama (36 zł to 30 zł i 6 zł).
     if (d.typ === 'h') {
       const n = d.a, j = n % 10;
@@ -166,6 +223,21 @@
   const PIERWSZENSTWO = [2, 5, 9, 3, 4, 6, 7, 8];
   function klocki(d, odwroc) {
     if (d.typ === 'd') return klocki({ typ: 'm', a: d.a, b: d.b }, false);
+    // Od 180 odejmujemy dziesiątki i jedności osobno (180 − 40 − 2), a × 3 i × 4 dziesiątkami osobno (3 × 10 i 3 × 7).
+    if (d.typ === 'o') {
+      const j = d.a % 10, D = d.a - j;
+      if (!j) return null;
+      return { czesci: [{ tekst: '180', wynik: 180, waga: 180 }, { tekst: `${D}`, wynik: D, waga: D, minus: true }, { tekst: `${j}`, wynik: j, waga: j, minus: true }],
+        rownanie: `180 − ${D} − ${j}`, wynik: 180 - d.a,
+        kroki: [{ pytanie: `Ile to 180 − ${D}?`, odp: 180 - D }, { pytanie: `Odejmij jeszcze ${j}.`, odp: 180 - d.a }] };
+    }
+    if (d.typ === 'w') {
+      const f = d.a, n = d.b, j = n % 10;
+      if (!j) return null;
+      return { czesci: [{ tekst: `${f} × ${n - j}`, wynik: f * (n - j), waga: n - j }, { tekst: `${f} × ${j}`, wynik: f * j, waga: j }],
+        rownanie: `${f * (n - j)} + ${f * j}`, wynik: f * n,
+        kroki: [{ pytanie: `Ile to ${f} × ${n - j}?`, odp: f * (n - j) }, { pytanie: `Dodaj ${f} × ${j}.`, odp: f * n }] };
+    }
     if (d.typ === 'h') {
       const n = d.a, j = n % 10, dz = j ? n - j : n === 30 ? 20 : 0, re = j || (n === 30 ? 10 : 0);
       if (!dz) return null;
@@ -201,19 +273,50 @@
   // Trzy na rodzinę: 1 słowa (fakt pochodny), 2 obraz (klocki, bez kropek), 3 pieniądze, oś albo kontrola. Każda w 1–2 krokach,
   // które Maja robi sama, i żadna nie podaje wyniku. Kolejność rozstrzyga pamięć po 1 i 3 dniach, a nie wybór dziecka.
   function rodzinaPomocy(d) {
-    if (d.typ === 'd' || d.typ === 'h' || d.typ === 'p') return d.typ;
+    if (['d', 'h', 'p', 'o', 'c'].includes(d.typ)) return d.typ;
+    if (d.typ === 'q') return 'q' + d.b;
+    if (d.typ === 'w') return 'w' + d.a;
     if (d.typ !== 'm') return null;
     return 'x' + PIERWSZENSTWO.find(n => n === d.a || n === d.b);
   }
   function podpowiedzi(d, odwroc) {
-    if (!['m', 'd', 'h', 'p'].includes(d.typ)) return [];
+    if (!['m', 'd', 'h', 'p', 'o', 'q', 'w', 'c'].includes(d.typ)) return [];
     const W = wynik(d), kl = klocki(d, odwroc);
     const h = (id, tekst, kroki, k) => ({ id, tekst, kroki, klocki: k || null });
     const raz = pytanie => [{ pytanie, odp: W }];
     const dwa = (p1, o1, p2) => [{ pytanie: p1, odp: o1 }, { pytanie: p2, odp: W }];
     const obraz = kl ? h('obraz', '', kl.kroki, kl) : null;
     let lista = [];
-    if (d.typ === 'd') {
+    // Pasek z równych części bez liczb (dział III): n na k części, jedna część to wynik.
+    const pasekCzesci = (P, k, podpis) => { const p = { czesci: Array.from({ length: k }, () => ({ tekst: '?', wynik: P / k, waga: 1, pusty: true })), podpis, rownanie: `${P} : ${k}`, wynik: W, kroki: raz('Ile jest w jednej części?') }; return h('obraz', '', p.kroki, p); };
+    const rowne = k => (k >= 5 ? 'równych' : 'równe');
+    if (d.typ === 'o') {
+      const x = d.a, j = x % 10, D = x - j, G = D + 10;
+      lista = j ? [h('slowa', 'Najpierw dziesiątki, potem jedności.', dwa(`Ile to 180 − ${D}?`, 180 - D, `Odejmij jeszcze ${j}.`)), obraz,
+        h('trzeci', `Licz w górę od ${x}: najpierw do ${G}, potem do 180.`, dwa(`Ile brakuje od ${x} do ${G}?`, G - x, `Od ${G} do 180 jest ${180 - G}. Ile razem?`))]
+        : [h('slowa', `Licz dziesiątkami: 18 dziesiątek minus ${x / 10}.`, dwa(`Ile to 18 − ${x / 10}?`, 18 - x / 10, 'Dopisz 0. Ile wyszło?')),
+          h('trzeci', `Masz 18 banknotów po 10 zł i wydajesz ${x / 10}.`, raz('Ile złotych zostaje?'))];
+    } else if (d.typ === 'q') {
+      const n = d.a, k = d.b;
+      lista = [k === 4 ? h('slowa', 'Przez 4 to dwa razy połowa.', dwa(`Ile to połowa z ${n}?`, n / 2, `A połowa z ${n / 2}?`))
+        : h('slowa', 'Przez 8 to trzy razy połowa.', dwa(`Ile to połowa z ${n}?`, n / 2, `Weź połowę z ${n / 2} jeszcze dwa razy.`)),
+        pasekCzesci(n, k, `${n} na ${k} ${rowne(k)} części`),
+        h('trzeci', `Pomyśl mnożeniem: ${k} × ? = ${n}.`, raz(`Ile razy ${k} daje ${n}?`))];
+    } else if (d.typ === 'w') {
+      const f = d.a, n = d.b, j = n % 10;
+      const trzeci = f === 3 ? h('trzeci', `Podwój ${n} i dodaj jeszcze jedno ${n}.`, dwa(`Ile to 2 × ${n}?`, 2 * n, `Dodaj jeszcze ${n}.`))
+        : h('trzeci', `Podwój ${n}, a wynik podwój jeszcze raz.`, dwa(`Ile to 2 × ${n}?`, 2 * n, `Podwój ${2 * n}.`));
+      lista = j ? [h('slowa', `Rozbij ${n} na ${n - j} i ${j}: ${f} × ${n - j} i ${f} × ${j}, potem dodaj.`, dwa(`Ile to ${f} × ${n - j}?`, f * (n - j), `Dodaj ${f} × ${j}.`)), obraz, trzeci]
+        : [h('slowa', `Policz ${f} × ${n / 10}, potem dopisz 0.`, dwa(`Ile to ${f} × ${n / 10}?`, f * n / 10, 'Dopisz 0. Ile wyszło?')), trzeci];
+    } else if (d.typ === 'c') {
+      const k = d.a, P = k + 1;
+      const slowa = P === 2 ? h('slowa', 'Połowa ze 180: połowa ze 100 i połowa z 80.', dwa('Ile to połowa ze 100?', 50, 'Dodaj połowę z 80.'))
+        : P === 4 ? h('slowa', 'Przez 4 to dwa razy połowa.', dwa('Ile to połowa ze 180?', 90, 'A połowa z 90?'))
+          : P === 5 ? h('slowa', 'Przez 5 to przez 10 i podwojenie.', dwa('Ile to 180 : 10?', 18, 'Podwój 18.'))
+            : h('slowa', `18 dziesiątek : ${P}, potem dopisz 0.`, dwa(`Ile to 18 : ${P}?`, 18 / P, 'Dopisz 0. Ile wyszło?'));
+      lista = [slowa, pasekCzesci(180, P, `180 na ${P} ${rowne(P)} części`),
+        h('trzeci', k === 1 ? 'Dwa równe kąty dają razem 180.' : `Mniejszy kąt to 1 część, większy ${k} części: razem ${P}.`, raz(`Ile razy ${P} daje 180?`))];
+    } else if (d.typ === 'd') {
       const a = d.a, P = d.p, b = d.b;
       const pasek = { czesci: Array.from({ length: a }, () => ({ tekst: '?', wynik: b, waga: 1, pusty: true })), podpis: `${P} na ${a} równe części`, rownanie: `${P} : ${a}`, wynik: W, kroki: raz(`Ile jest w jednej części?`) };
       lista = [h('slowa', `Pomyśl mnożeniem: ${a} × ? = ${P}.`, raz(`Ile razy ${a} daje ${P}?`)), h('obraz', '', pasek.kroki, pasek),
@@ -295,7 +398,7 @@
   function doKartki(s, ile = 3) {
     const ids = [];
     for (const o of s.odpowiedzi) {
-      if (o.ok || ids.includes(o.id) || !/^[mdhp]:/.test(String(o.id))) continue;
+      if (o.ok || ids.includes(o.id) || !/^[mdhpoqwc]:/.test(String(o.id))) continue;
       ids.push(o.id);
       if (ids.length >= ile) break;
     }
@@ -367,9 +470,21 @@
   /** Przed klasówką: w każdej sesji 5 połówek, 3 podwojenia i 6 mnożeń przez 3, 4 i 6. W każdej grupie najwyżej połowa
    *  to rzeczy niepewne (pomylone, potem niewidziane od łatwych), reszta to znane do powtórki, żeby trafień było dużo. */
   function dobierzKlasowke(stan, teraz, losuj) {
+    const l = klasowka();
+    return dobierzGrupy([['h', 5], ['p', 3], ['m', 6]].map(([typ, ile]) => [l.filter(d => d.typ === typ), ile]), stan, teraz, losuj);
+  }
+  /** Dział III, 14 pytań: od 180 jedno okrągłe na rozgrzewkę i 4 z jednościami (180 − 42), 4 połowy i dzielenia przez 4 i 8,
+   *  3 podwojenia i mnożenia przez 3 i 4, 2 razy 180 na części. Okrągłych jest 15 ze 141, więc mają własną grupę. */
+  const GRUPY_KATOW = [[d => d.typ === 'o' && d.a % 10 === 0, 1], [d => d.typ === 'o' && d.a % 10 !== 0, 4],
+    [d => d.typ === 'h' || d.typ === 'q', 4], [d => d.typ === 'p' || d.typ === 'w', 3], [d => d.typ === 'c', 2]];
+  function dobierzKaty(stan, teraz, losuj) {
+    const l = katy();
+    return dobierzGrupy(GRUPY_KATOW.map(([czy, ile]) => [l.filter(czy), ile]), stan, teraz, losuj);
+  }
+  function dobierzGrupy(grupy, stan, teraz, losuj) {
     const nowe = [], wsparcie = [];
-    for (const [typ, ile] of [['h', 5], ['p', 3], ['m', 6]]) {
-      const lista = klasowka().filter(d => d.typ === typ).map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
+    for (const [dzialania, ile] of grupy) {
+      const lista = dzialania.map(d => ({ d, r: stan[d.id], trud: trudnosc(d) }));
       const losowo = x => x.trud + losuj() * 2;
       const pomylone = lista.filter(x => x.r && x.r.proby > 0 && x.r.pudelko === 0).sort((p, q) => losowo(p) - losowo(q));
       const niew = lista.filter(x => !x.r || x.r.proby === 0).map(x => ({ x, k: losowo(x) })).sort((p, q) => p.k - q.k).map(a => a.x);
@@ -496,6 +611,7 @@
   }
   function dobierz(stan, teraz, ust = USTAWIENIA, losuj = Math.random, rodzaj = 'tabliczka') {
     if (rodzaj === 'klasowka') return dobierzKlasowke(stan, teraz, losuj);
+    if (rodzaj === 'katy') return dobierzKaty(stan, teraz, losuj);
     const rek = id => stan[id];
     const lista = pula(rodzaj).map(d => ({ d, r: rek(d.id), trud: trudnosc(d) }));
     const niewidziane = lista.filter(x => !x.r || x.r.proby === 0);
@@ -709,7 +825,7 @@
     if (seria >= 3) zdania.push(`Najdłuższa seria: ${seria} dobrze z rzędu.`);
     const CZEGO = { reszta: 'rodzin dzielenia z resztą', mnozenie: 'mnożeń', dzielenie: 'dzieleń', polowa: 'połówek' };
     if (s.faza === 'sprawdzian') zdania.push(CZEGO[s.rodzaj] ? `Sprawdzone już ${widziane} z ${lista.length} ${CZEGO[s.rodzaj]}.` : `Sprawdzone już ${widziane} ze 100 działań.`);
-    if (s.rodzaj === 'klasowka') zdania.push(`Przed klasówką przećwiczone już ${widziane} z ${lista.length} działań.`);
+    if (s.rodzaj === 'klasowka' || s.rodzaj === 'katy') zdania.push(`Przed klasówką przećwiczone już ${widziane} z ${lista.length} działań.`);
     if (!zdania.length) zdania.push(dobrze > 0 ? `Dobrze: ${dobrze}. Każde ćwiczenie się liczy.` : 'Dziś było trudno. Jutro pójdzie łatwiej, bo już to widziałaś.');
     return { pytan: s.odpowiedzi.length, dobrze, seria, awanse, widziane, zdania };
   }
@@ -770,7 +886,7 @@
   /** Próg zgadywania (28.11.2026): zła odpowiedź szybsza niż 10. percentyl czasu dobrych odpowiedzi dziecka (mnożenie, dzielenie,
    *  połowa, podwojenie, bez podpowiedzi), najmniej 1,2 s i najwyżej 3 s. Przy mniej niż 20 dobrych odpowiedziach 1,5 s. */
   function progZgadywania(odpowiedzi) {
-    const t = (odpowiedzi || []).filter(o => o.ok && !o.nieWiem && !o.podpowiedz && /^[mdhp]:/.test(String(o.id)) && o.ms > 0).map(o => o.ms).sort((a, b) => a - b);
+    const t = (odpowiedzi || []).filter(o => o.ok && !o.nieWiem && !o.podpowiedz && /^[mdhpoqwc]:/.test(String(o.id)) && o.ms > 0).map(o => o.ms).sort((a, b) => a - b);
     if (t.length < 20) return { ms: 1500, dobrych: t.length, zDanych: false };
     return { ms: Math.min(3000, Math.max(1200, t[Math.floor(0.1 * (t.length - 1))])), dobrych: t.length, zDanych: true };
   }
@@ -1351,7 +1467,8 @@
   /** CSV dla polskiego Excela: średnik, BOM, CRLF. */
   function csv(odpowiedzi) {
     const naglowek = ['data', 'godzina', 'sesja', 'faza', 'działanie', 'rodzaj', 'poprawny wynik', 'odpowiedź', 'dobrze', 'nie wiem', 'czas ms', 'powtórka', 'podpowiedź', 'uwagi'];
-    const RODZAJ = { m: 'mnożenie', d: 'dzielenie', r: 'z resztą', s: 'słupek', h: 'połowa', p: 'podwojenie' };
+    const RODZAJ = { m: 'mnożenie', d: 'dzielenie', r: 'z resztą', s: 'słupek', h: 'połowa', p: 'podwojenie',
+      o: 'od 180', q: 'skala: dzielenie', w: 'skala: mnożenie', c: 'kąty: części' };
     const wiersze = [naglowek.join(';')];
     for (const o of odpowiedzi) {
       const t = new Date(o.ts);
@@ -1368,7 +1485,7 @@
 
   const Silnik = {
     MIN, MAX, ODSTEPY_DNI, NAJWYZSZE, USTAWIENIA,
-    wszystkie, reszty, klasowka, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, klocki, doKartki,
+    wszystkie, reszty, klasowka, katy, rodzajKlasowki, pula, zPuli, dzialanie, wynik, tresc, nazwa, trudnosc, sposob, klocki, doKartki,
     kluczDnia, poczatekDnia, dodajDni,
     nowyRekord, status, sredniCzas, zapiszWynik,
     dobierz, nowaSesja, biezace, odpowiedz, dolozLatwe, podsumowanie,

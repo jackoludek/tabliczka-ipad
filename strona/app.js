@@ -189,6 +189,8 @@
     $('sloik-opis').textContent = nast ? `${ileR(n)} · do ${cyfry(nast)} brakuje ${cyfry(nast - n)}` : `${ileR(n)} · najwyższa wypłata czeka`;
     rysujSkale($('sloik-skala'), n, false);
     $('przycisk-klasowka').hidden = u.moduly.klasowka === 'nie';
+    // Dział III od 4.12.2026 („Matma Mai”); dział II zostaje w Ustawieniach jako „Klasówka: połowa”.
+    $('klasowka-opis').textContent = u.moduly.klasowka === 'ii' ? 'Połowa do 40, podwojenie i × 3, 4, 6' : 'Kąty i skala: 180 minus, połowa, razy 3';
 
     const m = S.odblokowane(stan.dzialania, u);
     $('przycisk-reszta').hidden = !m.reszta;
@@ -219,7 +221,7 @@
     nastepne();
   }
 
-  const czytaj = t => t.replace('×', 'razy').replace(':', 'podzielić przez');
+  const czytaj = t => t.replace('×', 'razy').replace(':', 'podzielić przez').replace('−', 'minus');
 
   function biezaceDzialanie() { const w = S.biezace(sesja); return w ? { w, d: S.dzialanie(w.id) } : null; }
 
@@ -477,6 +479,10 @@
         // Klocki ze znanych działań z wynikiem; przy dzieleniu klocki mnożenia, które je sprawdza, i zdanie „bo”.
         const k = S.klocki(b.d, b.w.odwroc), zapas = $('sposob').textContent;
         if (b.d.typ === 'd') $('sposob').textContent = `${b.d.p} : ${b.d.a} = ${b.d.b}, bo ${b.d.a} × ${b.d.b} = ${b.d.p}`;
+        else if (b.d.typ === 'q' || b.d.typ === 'c') {
+          const n = b.d.typ === 'q' ? b.d.a : 180, przez = b.d.typ === 'q' ? b.d.b : b.d.a + 1;
+          $('sposob').textContent = `${n} : ${przez} = ${poprawna}, bo ${przez} × ${poprawna} = ${n}`;
+        }
         else if (k) $('sposob').textContent = '';
         pokazKlocki(k, 2, zapas);
       }      napis('klawisz-ok', 'Dalej');
@@ -1114,7 +1120,7 @@
   // --- Dzień po dniu (29.11.2026) ------------------------------------------------------------------
   // Jacek przez „Matma Mai”: „żeby można było wyświetlić z danego dnia, jak Mai szło – wszystkie zadania zobaczyć, jak odpowiadała”.
   // Piętro niżej niż zakładka Odpowiedzi: lista dni, a w dniu sesje z godziną i każde zadanie z próbami po kolei (S.dniDziennika).
-  const NAZWA_RODZAJU = { tabliczka: 'Ćwicz', mnozenie: 'Mnożenie', dzielenie: 'Dzielenie', polowa: 'Połowa', klasowka: 'Przed klasówką', reszta: 'Z resztą', slupek: 'Słupek' };
+  const NAZWA_RODZAJU = { tabliczka: 'Ćwicz', mnozenie: 'Mnożenie', dzielenie: 'Dzielenie', polowa: 'Połowa', klasowka: 'Klasówka: połowa', katy: 'Klasówka: kąty', reszta: 'Z resztą', slupek: 'Słupek' };
   const odm = (n, a, b, c) => `${n}\u00a0${n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
   const dataDnia = ts => new Date(ts).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
   const godzina = ts => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
@@ -1389,7 +1395,7 @@
   function podepnij() {
     $('przycisk-cwicz').addEventListener('click', () => przyDoroslym(() => zacznijSesje(S.rodzajCwicz(stan.ustawienia))));
     $('przycisk-reszta').addEventListener('click', () => przyDoroslym(() => zacznijSesje('reszta')));
-    $('przycisk-klasowka').addEventListener('click', () => przyDoroslym(() => zacznijSesje('klasowka')));
+    $('przycisk-klasowka').addEventListener('click', () => przyDoroslym(() => zacznijSesje(S.rodzajKlasowki(stan.ustawienia))));
     $('przycisk-slupek').addEventListener('click', () => przyDoroslym(zacznijSlupek));
     $('przycisk-sloik').addEventListener('click', () => pokazSloik(true));
     $('progi').addEventListener('click', ev => {

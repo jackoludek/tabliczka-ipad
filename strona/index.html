@@ -35,7 +35,7 @@
     </button>
     <button class="wz-przycisk kafel" data-id="klasowka" id="przycisk-klasowka" type="button">
       <span class="kafel-tytul">Przed klasówką</span>
-      <span class="kafel-opis">Połowa do 40, podwojenie i × 3, 4, 6</span>
+      <span class="kafel-opis" id="klasowka-opis">Kąty i skala: 180 minus, połowa, razy 3</span>
     </button>
     <button class="wz-przycisk kafel" data-id="reszta" id="przycisk-reszta" type="button" hidden>
       <span class="kafel-tytul">Z resztą</span>
@@ -357,7 +357,8 @@
       </select>
       <label class="tylko-czytnik" for="modul-klasowka">Kafelek „Przed klasówką”</label>
       <select class="pole pole-krotkie" id="modul-klasowka">
-        <option value="tak">Klasówka: widać</option>
+        <option value="tak">Klasówka: kąty</option>
+        <option value="ii">Klasówka: połowa</option>
         <option value="nie">Klasówka: schowana</option>
       </select>
     </div>
